@@ -1,4 +1,92 @@
 const PKCE_STORAGE_KEY = 'fitnix_oauth_pkce';
+export const SESSION_STORAGE_KEY = 'fitnix.auth.session.v1';
+export const ACTIVE_PAGE_STORAGE_KEY = 'fitnix.auth.active_page.v1';
+
+function getDefaultStorage() {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function isJwtExpired(token, skewSeconds = 30) {
+  if (typeof token !== 'string' || !token.trim()) return true;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const bytes = Uint8Array.from(globalThis.atob(padded), (ch) => ch.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof payload?.exp === 'number') {
+      return payload.exp * 1000 <= Date.now() + skewSeconds * 1000;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function loadStoredSession(storage = getDefaultStorage()) {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const idToken = parsed?.tokens?.idToken;
+    if (!idToken || isJwtExpired(idToken)) {
+      storage.removeItem(SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredSession(session, storage = getDefaultStorage()) {
+  if (!storage) return;
+  try {
+    if (!session?.tokens?.idToken) {
+      storage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+export function loadStoredActivePage(
+  validPages,
+  defaultPage = 'dashboard',
+  storage = getDefaultStorage()
+) {
+  if (!storage) return defaultPage;
+  try {
+    const page = storage.getItem(ACTIVE_PAGE_STORAGE_KEY);
+    if (!page) return defaultPage;
+    if (validPages && !validPages.has(page)) return defaultPage;
+    return page;
+  } catch {
+    return defaultPage;
+  }
+}
+
+export function saveStoredActivePage(page, storage = getDefaultStorage()) {
+  if (!storage) return;
+  try {
+    if (!page) {
+      storage.removeItem(ACTIVE_PAGE_STORAGE_KEY);
+    } else {
+      storage.setItem(ACTIVE_PAGE_STORAGE_KEY, page);
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
 
 export class AuthError extends Error {
   constructor(message, { status = 0, code = 'AUTH_ERROR' } = {}) {
@@ -66,9 +154,17 @@ export function isGoogleAuthConfigured(config) {
   return Boolean(domain && clientId);
 }
 
-async function apiRequest(
+export async function apiRequest(
   path,
-  { method = 'GET', body, token, headers: extraHeaders = {}, config, fetchImpl = fetch } = {}
+  {
+    method = 'GET',
+    body,
+    token,
+    headers: extraHeaders = {},
+    config,
+    fetchImpl = fetch,
+    networkErrorMessage = 'Unable to reach the auth service. Check your connection and VITE_API_BASE_URL.',
+  } = {}
 ) {
   const baseUrl = getApiBaseUrl(config);
   const headers = { ...extraHeaders };
@@ -87,7 +183,7 @@ async function apiRequest(
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new AuthError('Unable to reach the auth service. Check your connection and VITE_API_BASE_URL.', {
+    throw new AuthError(networkErrorMessage, {
       code: 'NETWORK_ERROR',
     });
   }

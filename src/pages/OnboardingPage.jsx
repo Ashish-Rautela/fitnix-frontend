@@ -1,6 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { completeOnboarding, getCurrentUser } from '../api/auth.js';
-import { Alert, Field, inputClass, PageCard } from '../components/ui.jsx';
+import { acceptStaffInvite, listMyStaffInvites } from '../api/staff.js';
+import {
+  Alert,
+  Field,
+  inputClass,
+  PageCard,
+  primaryBtnClass,
+  secondaryBtnClass,
+  StatusBadge,
+} from '../components/ui.jsx';
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD'];
 
@@ -38,6 +47,45 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
+  const [invites, setInvites] = useState([]);
+  const [acceptingGymId, setAcceptingGymId] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const idToken = session?.tokens?.idToken;
+    if (!idToken) return undefined;
+    listMyStaffInvites(idToken)
+      .then((res) => {
+        if (active) setInvites(res?.invites || []);
+      })
+      .catch((err) => {
+        if (active && err?.status === 401) onSessionExpired();
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.tokens?.idToken]);
+
+  async function handleAcceptInvite(invite) {
+    if (acceptingGymId || submitting) return;
+    setError('');
+    setAcceptingGymId(invite.gymId);
+    const idToken = session.tokens.idToken;
+    try {
+      await acceptStaffInvite(idToken, invite.gymId);
+      const me = await getCurrentUser(idToken);
+      onCompleted(me);
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to accept staff invitation.');
+    } finally {
+      setAcceptingGymId('');
+    }
+  }
 
   function updateField(field) {
     return (event) => setForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -107,20 +155,57 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
       subtitle={`Signed in as ${user?.email || user?.username || user?.userId}`}
       maxWidth="max-w-lg"
       headerRight={
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-        >
+        <button type="button" onClick={onSignOut} className={secondaryBtnClass}>
           Sign out
         </button>
       }
     >
       <Alert type="error">{error}</Alert>
 
+      {invites.length > 0 && (
+        <section className="mb-6 rounded-xl border border-[#F25E18]/40 bg-[#16161C] p-4 space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Pending staff invitation{invites.length > 1 ? 's' : ''}
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Join an invited gym workspace directly instead of creating a new gym.
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {invites.map((invite) => (
+              <li
+                key={invite.gymId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#111116] p-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-white break-words">
+                      {invite.gymName || invite.gymId}
+                    </span>
+                    <StatusBadge value={invite.role} />
+                  </div>
+                  <p className="text-xs text-zinc-400">
+                    {invite.fullName} · {invite.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleAcceptInvite(invite)}
+                  disabled={Boolean(acceptingGymId)}
+                  className={primaryBtnClass}
+                >
+                  {acceptingGymId === invite.gymId ? 'Joining...' : 'Accept & join gym'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-4">
-          <h2 className="text-sm font-semibold text-gray-900">Gym info</h2>
+          <h2 className="text-sm font-semibold text-white">Gym info</h2>
 
           <Field id="onboard-gym-name" label="Gym name *">
             <input
@@ -152,8 +237,8 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
           </Field>
         </div>
 
-        <div className="space-y-4 border-t border-gray-200 pt-4">
-          <h2 className="text-sm font-semibold text-gray-900">Location</h2>
+        <div className="space-y-4 border-t border-white/10 pt-4">
+          <h2 className="text-sm font-semibold text-white">Location</h2>
 
           <Field id="onboard-address" label="Street address">
             <input
@@ -222,18 +307,18 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-gray-700">Coordinates (optional)</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-zinc-300">Coordinates (optional)</span>
               <button
                 type="button"
                 onClick={handleUseCurrentLocation}
                 disabled={locating || submitting}
-                className="text-xs text-gray-700 underline hover:text-gray-900 disabled:opacity-50"
+                className="text-xs text-[#FF8A4C] underline hover:text-white disabled:opacity-50"
               >
                 {locating ? 'Getting location...' : 'Use current location'}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field id="onboard-lat" label="Latitude">
                 <input
                   id="onboard-lat"
@@ -264,8 +349,8 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
           </div>
         </div>
 
-        <div className="space-y-4 border-t border-gray-200 pt-4">
-          <h2 className="text-sm font-semibold text-gray-900">Preferences</h2>
+        <div className="space-y-4 border-t border-white/10 pt-4">
+          <h2 className="text-sm font-semibold text-white">Preferences</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field id="onboard-timezone" label="Timezone">
               <input
@@ -301,7 +386,7 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
           type="submit"
           disabled={submitting}
           aria-busy={submitting}
-          className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`w-full py-2.5 text-sm ${primaryBtnClass}`}
         >
           {submitting ? 'Saving gym...' : 'Complete onboarding'}
         </button>

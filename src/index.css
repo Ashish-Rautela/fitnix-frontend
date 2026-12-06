@@ -1,1 +1,120 @@
 @import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --fitnix-void: #050507;
+    --fitnix-surface: #111116;
+    --fitnix-amber: #f25e18;
+    --fitnix-amber-deep: #d9420d;
+    --fitnix-sand: #d9c7b6;
+  }
+}
+
+.reveal-soft {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition:
+    opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-soft.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.glow-card {
+  position: relative;
+  border-radius: 1.5rem;
+  padding: 1.5px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.06) 46%,
+    var(--card-rim, #f25e18) 100%
+  );
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 380ms ease;
+}
+
+@media (hover: hover) {
+  .glow-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 22px 44px -18px var(--card-glow, rgba(242, 94, 24, 0.45));
+  }
+}
+
+.glow-card-inner {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: calc(1.5rem - 1.5px);
+  background: radial-gradient(
+    120% 85% at 50% 110%,
+    var(--card-wash, rgba(242, 94, 24, 0.22)) 0%,
+    #08080b 62%
+  );
+}
+
+.fan-card {
+  transform: rotate(var(--fan-rot, 0deg)) translate3d(0, var(--fan-y, 0px), 0)
+    scale(var(--fan-scale, 1));
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 350ms ease,
+    border-color 350ms ease;
+}
+
+@media (hover: hover) {
+  .fan-card:hover {
+    z-index: 40;
+    opacity: 1;
+    transform: rotate(0deg) translate3d(0, -10px, 0) scale(1.06);
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fitnix-card-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-card-enter {
+  animation: fitnix-card-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal-soft {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .glow-card,
+  .glow-card:hover {
+    transform: none;
+    transition: none;
+  }
+  .animate-card-enter {
+    animation: none;
+  }
+}

@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { register, resendVerificationCode, verifyEmail } from '../api/auth.js';
-import { Alert, Field, inputClass, PageCard, PasswordInput } from '../components/ui.jsx';
+import {
+  Alert,
+  Field,
+  inputClass,
+  PageCard,
+  PasswordInput,
+  primaryBtnClass,
+  secondaryBtnClass,
+} from '../components/ui.jsx';
 
 export default function RegisterFlow({
   initialStep = 'register',
@@ -152,7 +160,7 @@ export default function RegisterFlow({
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full py-2.5 text-sm ${primaryBtnClass}`}
           >
             {busy ? 'Creating account...' : 'Create account'}
           </button>
@@ -194,7 +202,7 @@ export default function RegisterFlow({
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full py-2.5 text-sm ${primaryBtnClass}`}
           >
             {busy ? 'Verifying...' : 'Verify email'}
           </button>
@@ -203,18 +211,18 @@ export default function RegisterFlow({
             type="button"
             onClick={handleResend}
             disabled={resending || busy}
-            className="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full py-2.5 text-sm ${secondaryBtnClass}`}
           >
             {resending ? 'Sending...' : 'Resend verification code'}
           </button>
         </form>
       )}
 
-      <div className="mt-5 flex items-center justify-between border-t border-gray-200 pt-4 text-xs text-gray-600">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-zinc-400">
         <button
           type="button"
           onClick={() => onBackToLogin(email.trim())}
-          className="font-medium text-gray-900 hover:underline"
+          className="font-medium text-[#FF8A4C] hover:underline"
         >
           Back to sign in
         </button>
@@ -226,7 +234,7 @@ export default function RegisterFlow({
               setNotice('');
               setStep('verify');
             }}
-            className="hover:text-gray-900 hover:underline"
+            className="hover:text-white hover:underline"
           >
             Already have a code?
           </button>
@@ -238,7 +246,7 @@ export default function RegisterFlow({
               setNotice('');
               setStep('register');
             }}
-            className="hover:text-gray-900 hover:underline"
+            className="hover:text-white hover:underline"
           >
             Create new account
           </button>

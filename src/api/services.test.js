@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { AuthError } from './auth.js';
+import {
+  checkOutAttendance,
+  getDailyAttendance,
+  getMemberAttendance,
+  getQrAttendanceConfig,
+  getStaffDailyAttendance,
+  markAttendance,
+  recordStaffAttendance,
+  updateQrAttendanceConfig,
+  verifyQrCode,
+} from './attendance.js';
+import { convertLead, createLead, deleteLead, listLeads, updateLead } from './crm.js';
+import { createGym, getGym, updateGym, updateGymSettings } from './gym.js';
+import {
+  changeMemberPassword,
+  getMemberSelf,
+  getMyAttendanceProgress,
+  memberLogin,
+  scanQrCheckIn,
+} from './memberPortal.js';
+import {
+  getDefaultMemberPasswordSettings,
+  resetMemberPassword,
+  updateDefaultMemberPasswordSettings,
+} from './members.js';
+import {
+  acceptStaffInvite,
+  createStaffMember,
+  deleteStaffMember,
+  listMyStaffInvites,
+  listStaff,
+  updateStaffMember,
+} from './staff.js';
+
+const baseConfig = { apiBaseUrl: 'https://api.example.com/' };
+
+function mockFetch(routes) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    const route = routes.shift();
+    if (!route) throw new Error(`Unexpected fetch to ${url}`);
+    return {
+      ok: route.ok ?? true,
+      status: route.status ?? 200,
+      json: async () => route.body,
+    };
+  };
+  return { calls, fetchImpl };
+}
+
+test('attendance endpoints match attendanceservice routes and validation', async () => {
+  const { calls, fetchImpl } = mockFetch([
+    { body: { success: true, data: { configured: true, enabled: true, qrCode: 'sec-1' } } },
+    { body: { success: true, data: { configured: true, enabled: false } } },
+    { body: { success: true, data: { gymId: 'g1', valid: true, checkinMode: 'QR_AND_MANUAL' } } },
+    { body: { success: true, data: { count: 1, checkIns: [{ checkInId: 'c1' }] } } },
+    { status: 201, body: { success: true, data: { checkIn: { checkInId: 'c2', method: 'MANUAL' } } } },
+    { body: { success: true, data: { checkIn: { checkInId: 'c2', checkedOutAt: '2026-12-06T10:00:00Z' } } } },
+    { body: { success: true, data: { memberId: 'm1', stats: { currentStreak: 3 }, heatmap: [] } } },
+    { body: { success: true, data: { date: '2026-12-06', records: [] } } },
+    { status: 201, body: { success: true, data: { checkIn: { checkInId: 'sc1', staffId: 's1' } } } },
+  ]);
+
+  const qr = await getQrAttendanceConfig('tok', 'g1', { config: baseConfig, fetchImpl });
+  assert.equal(qr.qrCode, 'sec-1');
+  assert.equal(calls[0].url, 'https://api.example.com/gyms/g1/attendance/qr');
+
+  await updateQrAttendanceConfig('tok', 'g1', { enabled: false, rotate: true }, { config: baseConfig, fetchImpl });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { enabled: false, rotate: true });
+
+  const verified = await verifyQrCode({ gymId: 'g1', code: 'sec-1' }, { config: baseConfig, fetchImpl });
+  assert.equal(verified.valid, true);
+  assert.equal(calls[2].url, 'https://api.example.com/attendance/qr/verify?gymId=g1&code=sec-1');
+
+  await getDailyAttendance('tok', 'g1', { startDate: '2026-12-01', endDate: '2026-12-06' }, { config: baseConfig, fetchImpl });
+  assert.equal(calls[3].url, 'https://api.example.com/gyms/g1/attendance?startDate=2026-12-01&endDate=2026-12-06');
+
+  const ci = await markAttendance('tok', 'g1', { memberId: 'm1', notes: 'Desk', allowMultiple: true }, { config: baseConfig, fetchImpl });
+  assert.equal(ci.checkInId, 'c2');
+
+  const co = await checkOutAttendance('tok', 'g1', { memberId: 'm1' }, { config: baseConfig, fetchImpl });
+  assert.ok(co.checkedOutAt);
+
+  const hist = await getMemberAttendance('tok', 'g1', 'm1', {}, { config: baseConfig, fetchImpl });
+  assert.equal(hist.stats.currentStreak, 3);
+
+  await getStaffDailyAttendance('tok', 'g1', { date: '2026-12-06' }, { config: baseConfig, fetchImpl });
+  assert.equal(calls[7].url, 'https://api.example.com/gyms/g1/attendance/staff?date=2026-12-06');
+
+  const sci = await recordStaffAttendance('tok', 'g1', { staffId: 's1', action: 'check_in' }, { config: baseConfig, fetchImpl });
+  assert.equal(sci.staffId, 's1');
+  assert.deepEqual(JSON.parse(calls[8].init.body), { staffId: 's1', action: 'CHECK_IN' });
+});
+
+test('member portal & member password endpoints match backend contracts', async () => {
+  const { calls, fetchImpl } = mockFetch([
+    { body: { success: true, data: { token: 'm-jwt', mustChangePassword: true } } },
+    { body: { success: true, data: { changed: true, mustChangePassword: false } } },
+    { body: { success: true, data: { member: { memberId: 'm1' }, membershipHistory: [] } } },
+    { status: 201, body: { success: true, data: { checkIn: { checkInId: 'q1', method: 'QR' } } } },
+    { body: { success: true, data: { stats: { totalCheckIns: 5 }, heatmap: [] } } },
+    { body: { success: true, data: { resetTo: 'CUSTOM_DEFAULT', mustChangePassword: true } } },
+    { body: { success: true, data: { usingCustomDefault: false, gymName: 'Iron Forge' } } },
+    { body: { success: true, data: { usingCustomDefault: true } } },
+  ]);
+
+  const loginRes = await memberLogin({ phone: '+91 9876543210', password: 'Iron Forge', gymId: 'g1' }, { config: baseConfig, fetchImpl });
+  assert.equal(loginRes.token, 'm-jwt');
+
+  await assert.rejects(
+    () => changeMemberPassword('m-jwt', { currentPassword: 'abc', newPassword: 'abc' }, { config: baseConfig }),
+    (err) => err instanceof AuthError && err.code === 'WEAK_PASSWORD'
+  );
+  await assert.rejects(
+    () => changeMemberPassword('m-jwt', { currentPassword: 'abcd', newPassword: 'abcd' }, { config: baseConfig }),
+    (err) => err instanceof AuthError && err.code === 'INVALID_INPUT'
+  );
+  await changeMemberPassword('m-jwt', { currentPassword: 'Iron Forge', newPassword: 'newpass123' }, { config: baseConfig, fetchImpl });
+
+  const self = await getMemberSelf('m-jwt', { config: baseConfig, fetchImpl });
+  assert.equal(self.member.memberId, 'm1');
+
+  const scan = await scanQrCheckIn('m-jwt', { code: 'secret-qr' }, { config: baseConfig, fetchImpl });
+  assert.equal(scan.method, 'QR');
+  assert.deepEqual(JSON.parse(calls[3].init.body), { code: 'secret-qr' });
+
+  const prog = await getMyAttendanceProgress('m-jwt', {}, { config: baseConfig, fetchImpl });
+  assert.equal(prog.stats.totalCheckIns, 5);
+
+  const rst = await resetMemberPassword('tok', 'g1', 'm1', { config: baseConfig, fetchImpl });
+  assert.equal(rst.resetTo, 'CUSTOM_DEFAULT');
+
+  const defCfg = await getDefaultMemberPasswordSettings('tok', 'g1', { config: baseConfig, fetchImpl });
+  assert.equal(defCfg.gymName, 'Iron Forge');
+
+  const updDef = await updateDefaultMemberPasswordSettings('tok', 'g1', { defaultPassword: 'fitnix99' }, { config: baseConfig, fetchImpl });
+  assert.equal(updDef.usingCustomDefault, true);
+});
+
+test('gym, staff, and crm endpoints match backend routes and validation', async () => {
+  const { calls, fetchImpl } = mockFetch([
+    { status: 201, body: { success: true, data: { gym: { gymId: 'g2' }, settings: { checkinMode: 'QR_ONLY' } } } },
+    { body: { success: true, data: { gym: { gymId: 'g2' }, settings: { currency: 'INR' }, role: 'OWNER' } } },
+    { body: { success: true, data: { gym: { gymId: 'g2', gymName: 'Fitnix Pro' } } } },
+    { body: { success: true, data: { settings: { checkinMode: 'MANUAL_ONLY' } } } },
+    { status: 201, body: { success: true, data: { staff: { staffId: 's1' }, invite: { status: 'PENDING' } } } },
+    { body: { success: true, data: { staff: [{ staffId: 's1' }], count: 1 } } },
+    { body: { success: true, data: { staff: { staffId: 's1', role: 'MANAGER' } } } },
+    { body: { success: true, data: { staff: { staffId: 's1', status: 'ARCHIVED' } } } },
+    { body: { success: true, data: { invites: [{ gymId: 'g3' }], count: 1 } } },
+    { body: { success: true, data: { membership: { gymId: 'g3', role: 'TRAINER' }, staffId: 's2' } } },
+    { status: 201, body: { success: true, data: { lead: { leadId: 'l1', status: 'NEW' } } } },
+    { body: { success: true, data: { leads: [{ leadId: 'l1' }], count: 1, pipelineSummary: { total: 1 } } } },
+    { body: { success: true, data: { lead: { leadId: 'l1', status: 'TRIAL' } } } },
+    { status: 201, body: { success: true, data: { lead: { leadId: 'l1', status: 'CONVERTED' }, member: { memberId: 'm9' } } } },
+    { body: { success: true, data: { lead: { leadId: 'l1' } } } },
+  ]);
+
+  const gCreated = await createGym(
+    'tok',
+    { gymName: 'Branch 2', city: 'Mumbai', checkinMode: 'QR_ONLY', setAsDefault: true },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(gCreated.gym.gymId, 'g2');
+
+  await getGym('tok', 'g2', { config: baseConfig, fetchImpl });
+  await updateGym('tok', 'g2', { gymName: 'Fitnix Pro', phone: '' }, { config: baseConfig, fetchImpl });
+  assert.deepEqual(JSON.parse(calls[2].init.body), { gymName: 'Fitnix Pro', phone: null });
+
+  await updateGymSettings('tok', 'g2', { checkinMode: 'MANUAL_ONLY' }, { config: baseConfig, fetchImpl });
+
+  const sCreated = await createStaffMember(
+    'tok',
+    'g2',
+    { fullName: 'Vikram', phone: '9876543210', role: 'TRAINER', email: 'VIKRAM@fit.com', grantAccess: true },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(sCreated.invite.status, 'PENDING');
+  assert.equal(JSON.parse(calls[4].init.body).email, 'vikram@fit.com');
+
+  await listStaff('tok', 'g2', { role: 'trainer', includeArchived: true }, { config: baseConfig, fetchImpl });
+  await updateStaffMember('tok', 'g2', 's1', { role: 'MANAGER', salary: 35000 }, { config: baseConfig, fetchImpl });
+  await deleteStaffMember('tok', 'g2', 's1', { config: baseConfig, fetchImpl });
+  await listMyStaffInvites('tok', { config: baseConfig, fetchImpl });
+  await acceptStaffInvite('tok', 'g3', { config: baseConfig, fetchImpl });
+
+  const lCreated = await createLead(
+    'tok',
+    'g2',
+    { fullName: 'Neha', phone: '9811122233', source: 'instagram' },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(lCreated.leadId, 'l1');
+
+  await listLeads('tok', 'g2', { status: 'new' }, { config: baseConfig, fetchImpl });
+  await updateLead('tok', 'g2', 'l1', { status: 'TRIAL' }, { config: baseConfig, fetchImpl });
+  const conv = await convertLead('tok', 'g2', 'l1', { planId: 'p1' }, { config: baseConfig, fetchImpl });
+  assert.equal(conv.member.memberId, 'm9');
+  await deleteLead('tok', 'g2', 'l1', { config: baseConfig, fetchImpl });
+});

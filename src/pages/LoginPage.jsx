@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { getCurrentUser, login, startGoogleLogin } from '../api/auth.js';
-import { Alert, Field, inputClass, PageCard, PasswordInput } from '../components/ui.jsx';
+import {
+  Alert,
+  Field,
+  inputClass,
+  PageCard,
+  PasswordInput,
+  primaryBtnClass,
+} from '../components/ui.jsx';
 
 export default function LoginPage({
   onLoginSuccess,
@@ -45,7 +52,19 @@ export default function LoginPage({
   }
 
   return (
-    <PageCard title="Fitnix" subtitle="Sign in to your account">
+    <PageCard
+      title="Fitnix"
+      subtitle="Sign in to your account"
+      headerRight={
+        <button
+          type="button"
+          onClick={() => onNavigate('home')}
+          className="text-xs font-medium text-zinc-400 hover:text-white"
+        >
+          Home
+        </button>
+      }
+    >
       <Alert type="success">{!error ? initialNotice : ''}</Alert>
       <Alert
         type="error"
@@ -54,7 +73,7 @@ export default function LoginPage({
             <button
               type="button"
               onClick={() => onNavigate('verify', { email: email.trim() })}
-              className="text-xs font-medium underline hover:text-red-900"
+              className="text-xs font-medium underline hover:text-white"
             >
               Verify email now
             </button>
@@ -91,7 +110,7 @@ export default function LoginPage({
           <button
             type="button"
             onClick={() => onNavigate('forgot', { email: email.trim() })}
-            className="text-xs text-gray-600 hover:text-gray-900"
+            className="text-xs text-zinc-400 hover:text-white"
           >
             Forgot password?
           </button>
@@ -101,23 +120,23 @@ export default function LoginPage({
           type="submit"
           disabled={submitting}
           aria-busy={submitting}
-          className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`w-full py-2.5 text-sm ${primaryBtnClass}`}
         >
           {submitting ? 'Signing in...' : 'Sign in'}
         </button>
       </form>
 
       <div className="my-5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-gray-200" />
-        <span className="text-xs text-gray-500">or</span>
-        <div className="h-px flex-1 bg-gray-200" />
+        <div className="h-px flex-1 bg-white/10" />
+        <span className="text-xs text-zinc-500">or</span>
+        <div className="h-px flex-1 bg-white/10" />
       </div>
 
       <button
         type="button"
         onClick={handleGoogleLogin}
         disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24">
           <path
@@ -140,21 +159,30 @@ export default function LoginPage({
         Continue with Google
       </button>
 
-      <div className="mt-5 flex items-center justify-between border-t border-gray-200 pt-4 text-xs text-gray-600">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-zinc-400">
         <button
           type="button"
           onClick={() => onNavigate('register', { email: email.trim() })}
-          className="font-medium text-gray-900 hover:underline"
+          className="font-medium text-[#FF8A4C] hover:underline"
         >
           Create account
         </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('verify', { email: email.trim() })}
-          className="hover:text-gray-900 hover:underline"
-        >
-          Verify email
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('member-login')}
+            className="hover:text-white hover:underline"
+          >
+            Member Portal
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('verify', { email: email.trim() })}
+            className="hover:text-white hover:underline"
+          >
+            Verify email
+          </button>
+        </div>
       </div>
     </PageCard>
   );

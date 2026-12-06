@@ -9,10 +9,15 @@ import {
   forgotPassword,
   getCurrentUser,
   getUserGyms,
+  isJwtExpired,
+  loadStoredActivePage,
+  loadStoredSession,
   login,
   register,
   resendVerificationCode,
   resetPassword,
+  saveStoredActivePage,
+  saveStoredSession,
   switchGym,
   verifyEmail,
 } from './auth.js';
@@ -202,4 +207,38 @@ test('Google PKCE flow rejects UserPoolId, validates state, and exchanges code',
 
   assert.equal(tokens.idToken, 'g-id');
   assert.equal(tokens.accessToken, 'g-access');
+});
+
+function makeJwtWithExp(expSeconds) {
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ sub: 'u1', exp: expSeconds })).toString('base64url');
+  return `${header}.${payload}.sig`;
+}
+
+test('session and active page persistence handles valid, expired, and cleared sessions', () => {
+  const storage = makeStorage();
+  const validToken = makeJwtWithExp(Math.floor(Date.now() / 1000) + 3600);
+  const expiredToken = makeJwtWithExp(Math.floor(Date.now() / 1000) - 60);
+
+  assert.equal(isJwtExpired(validToken), false);
+  assert.equal(isJwtExpired(expiredToken), true);
+
+  const sampleSession = { tokens: { idToken: validToken }, me: { user: { userId: 'u1' } } };
+  saveStoredSession(sampleSession, storage);
+  assert.deepEqual(loadStoredSession(storage), sampleSession);
+
+  saveStoredSession({ tokens: { idToken: expiredToken }, me: {} }, storage);
+  assert.equal(loadStoredSession(storage), null);
+
+  saveStoredSession(sampleSession, storage);
+  saveStoredSession(null, storage);
+  assert.equal(loadStoredSession(storage), null);
+
+  const validPages = new Set(['dashboard', 'members', 'attendance']);
+  saveStoredActivePage('attendance', storage);
+  assert.equal(loadStoredActivePage(validPages, 'dashboard', storage), 'attendance');
+  saveStoredActivePage('unknown', storage);
+  assert.equal(loadStoredActivePage(validPages, 'dashboard', storage), 'dashboard');
+  saveStoredActivePage(null, storage);
+  assert.equal(loadStoredActivePage(validPages, 'dashboard', storage), 'dashboard');
 });

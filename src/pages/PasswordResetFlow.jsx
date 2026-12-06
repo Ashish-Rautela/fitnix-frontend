@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { forgotPassword, resetPassword } from '../api/auth.js';
-import { Alert, Field, inputClass, PageCard, PasswordInput } from '../components/ui.jsx';
+import {
+  Alert,
+  Field,
+  inputClass,
+  PageCard,
+  PasswordInput,
+  primaryBtnClass,
+} from '../components/ui.jsx';
 
 export default function PasswordResetFlow({ initialEmail = '', onResetSuccess, onBackToLogin }) {
   const [step, setStep] = useState('forgot');
@@ -83,7 +90,7 @@ export default function PasswordResetFlow({ initialEmail = '', onResetSuccess, o
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full py-2.5 text-sm ${primaryBtnClass}`}
           >
             {busy ? 'Sending code...' : 'Send reset code'}
           </button>
@@ -144,18 +151,18 @@ export default function PasswordResetFlow({ initialEmail = '', onResetSuccess, o
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full py-2.5 text-sm ${primaryBtnClass}`}
           >
             {busy ? 'Updating password...' : 'Reset password'}
           </button>
         </form>
       )}
 
-      <div className="mt-5 flex items-center justify-between border-t border-gray-200 pt-4 text-xs text-gray-600">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-zinc-400">
         <button
           type="button"
           onClick={() => onBackToLogin(email.trim())}
-          className="font-medium text-gray-900 hover:underline"
+          className="font-medium text-[#FF8A4C] hover:underline"
         >
           Back to sign in
         </button>
@@ -167,7 +174,7 @@ export default function PasswordResetFlow({ initialEmail = '', onResetSuccess, o
               setNotice('');
               setStep('reset');
             }}
-            className="hover:text-gray-900 hover:underline"
+            className="hover:text-white hover:underline"
           >
             Already have a code?
           </button>
@@ -179,7 +186,7 @@ export default function PasswordResetFlow({ initialEmail = '', onResetSuccess, o
               setNotice('');
               setStep('forgot');
             }}
-            className="hover:text-gray-900 hover:underline"
+            className="hover:text-white hover:underline"
           >
             Request new code
           </button>

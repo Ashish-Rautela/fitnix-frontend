@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/api/auth.test.js"
+    "test": "node --test src/api/auth.test.js src/api/members.test.js src/api/analytics.test.js src/api/services.test.js"
   },
   "dependencies": {
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

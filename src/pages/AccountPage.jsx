@@ -1,18 +1,156 @@
-import { useState } from 'react';
-import { getUserGyms, switchGym } from '../api/auth.js';
-import { Alert, PageCard } from '../components/ui.jsx';
+import { useEffect, useState } from 'react';
+import { getCurrentUser, getUserGyms, switchGym } from '../api/auth.js';
+import {
+  CHECKIN_MODES,
+  GYM_STATUSES,
+  createGym,
+  getGym,
+  updateGym,
+  updateGymSettings,
+} from '../api/gym.js';
+import { acceptStaffInvite, listMyStaffInvites } from '../api/staff.js';
+import { BuildingIcon, ShieldIcon, ZapIcon } from '../components/Icons.jsx';
+import {
+  Alert,
+  Field,
+  GlowCard,
+  PasswordInput,
+  StatusBadge,
+  inputClass,
+  primaryBtnClass,
+  secondaryBtnClass,
+} from '../components/ui.jsx';
 
-export default function AccountPage({ session, onSessionUpdate, onSessionExpired, onSignOut }) {
+const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD'];
+
+function getBrowserTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function emptyCreateGymForm() {
+  return {
+    gymName: '',
+    phone: '',
+    city: '',
+    address: '',
+    state: '',
+    country: 'IN',
+    postalCode: '',
+    description: '',
+    operatingHours: '',
+    timezone: getBrowserTimezone(),
+    currency: 'INR',
+    checkinMode: 'QR_AND_MANUAL',
+    autoRenewReminderDays: '7',
+    setAsDefault: true,
+  };
+}
+
+function gymToProfileForm(gym) {
+  const loc = gym?.location || {};
+  return {
+    gymName: gym?.gymName || '',
+    phone: gym?.phone || '',
+    description: gym?.description || '',
+    operatingHours: gym?.operatingHours || '',
+    address: loc.address || '',
+    city: loc.city || '',
+    state: loc.state || '',
+    country: loc.country || 'IN',
+    postalCode: loc.postalCode || '',
+    status: gym?.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+  };
+}
+
+function settingsToForm(settings) {
+  return {
+    checkinMode: settings?.checkinMode || 'QR_AND_MANUAL',
+    timezone: settings?.timezone || getBrowserTimezone(),
+    currency: settings?.currency || 'INR',
+    autoRenewReminderDays: String(settings?.autoRenewReminderDays ?? 7),
+    defaultMemberPassword: '',
+    clearDefaultPassword: false,
+  };
+}
+
+export default function AccountPage({ session, onSessionUpdate, onSessionExpired }) {
+  const idToken = session.tokens.idToken;
   const { user, gyms = [] } = session.me;
-  const [activeGymDetail, setActiveGymDetail] = useState(null);
+  const activeGymId = user?.defaultGymId || gyms[0]?.gymId || null;
+  const activeGymSummary = gyms.find((g) => g.gymId === activeGymId) || gyms[0] || null;
+
+  const [gymBundle, setGymBundle] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [invites, setInvites] = useState([]);
+  const [acceptingGymId, setAcceptingGymId] = useState('');
+
   const [loadingGyms, setLoadingGyms] = useState(false);
   const [switchingGymId, setSwitchingGymId] = useState('');
+  const [panel, setPanel] = useState(null); // null | 'edit-profile' | 'edit-settings' | 'create-gym'
+  const [profileForm, setProfileForm] = useState(() => gymToProfileForm(null));
+  const [settingsForm, setSettingsForm] = useState(() => settingsToForm(null));
+  const [createForm, setCreateForm] = useState(emptyCreateGymForm);
+  const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const activeGymId = activeGymDetail?.gymId || user?.defaultGymId || gyms[0]?.gymId || null;
-  const activeGym =
-    activeGymDetail || gyms.find((g) => g.gymId === activeGymId) || gyms[0] || null;
+  const gymProfile =
+    gymBundle?.gym?.gymId === activeGymId ? gymBundle.gym : activeGymSummary;
+  const gymSettings =
+    gymBundle?.settings?.gymId === activeGymId ? gymBundle.settings : null;
+  const activeRole =
+    (gymBundle?.gym?.gymId === activeGymId && gymBundle?.role) ||
+    activeGymSummary?.role ||
+    '';
+  const canEditGym = activeRole === 'OWNER' || activeRole === 'ADMIN';
+  const isOwner = activeRole === 'OWNER';
+
+  async function loadInvites() {
+    try {
+      const res = await listMyStaffInvites(idToken);
+      setInvites(res?.invites || []);
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+      }
+    }
+  }
+
+  async function loadActiveGymDetail(targetGymId) {
+    if (!targetGymId) {
+      setGymBundle(null);
+      return;
+    }
+    setLoadingDetail(true);
+    try {
+      const data = await getGym(idToken, targetGymId);
+      setGymBundle(data);
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to load gym details.');
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
+
+  useEffect(() => {
+    loadInvites();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idToken]);
+
+  useEffect(() => {
+    setPanel((prev) => (prev === 'create-gym' ? prev : null));
+    loadActiveGymDetail(activeGymId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGymId]);
 
   async function handleRefreshGyms() {
     if (loadingGyms) return;
@@ -20,15 +158,16 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
     setNotice('');
     setLoadingGyms(true);
     try {
-      const data = await getUserGyms(session.tokens.idToken);
+      const [gymsRes] = await Promise.all([getUserGyms(idToken), loadInvites()]);
       onSessionUpdate({
         ...session,
         me: {
           ...session.me,
-          gyms: data?.gyms || [],
+          gyms: gymsRes?.gyms || [],
         },
       });
-      setNotice(`Loaded ${data?.count ?? (data?.gyms?.length || 0)} gym(s).`);
+      if (activeGymId) await loadActiveGymDetail(activeGymId);
+      setNotice(`Synced ${gymsRes?.count ?? (gymsRes?.gyms?.length || 0)} gym(s).`);
     } catch (err) {
       if (err?.status === 401) {
         onSessionExpired();
@@ -46,9 +185,8 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
     setNotice('');
     setSwitchingGymId(gymId);
     try {
-      const data = await switchGym(session.tokens.idToken, gymId);
+      const data = await switchGym(idToken, gymId);
       const nextGym = data?.activeGym || null;
-      setActiveGymDetail(nextGym);
       onSessionUpdate({
         ...session,
         me: {
@@ -71,100 +209,864 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
     }
   }
 
-  return (
-    <PageCard
-      title="Fitnix Account"
-      subtitle={user?.email || user?.username || user?.userId}
-      maxWidth="max-w-lg"
-      headerRight={
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-        >
-          Sign out
-        </button>
+  async function handleAcceptInvite(invite) {
+    if (acceptingGymId) return;
+    setError('');
+    setNotice('');
+    setAcceptingGymId(invite.gymId);
+    try {
+      await acceptStaffInvite(idToken, invite.gymId);
+      const me = await getCurrentUser(idToken);
+      setInvites((prev) => prev.filter((item) => item.gymId !== invite.gymId));
+      onSessionUpdate({ ...session, me });
+      setNotice(`Joined ${invite.gymName || invite.gymId} as ${invite.role}.`);
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
       }
-    >
+      setError(err?.message || 'Unable to accept invitation.');
+    } finally {
+      setAcceptingGymId('');
+    }
+  }
+
+  function openEditProfile() {
+    setError('');
+    setNotice('');
+    setProfileForm(gymToProfileForm(gymProfile));
+    setPanel('edit-profile');
+  }
+
+  function openEditSettings() {
+    setError('');
+    setNotice('');
+    setSettingsForm(settingsToForm(gymSettings));
+    setPanel('edit-settings');
+  }
+
+  function openCreateGym() {
+    setError('');
+    setNotice('');
+    setCreateForm(emptyCreateGymForm());
+    setPanel('create-gym');
+  }
+
+  async function handleSaveProfile(event) {
+    event.preventDefault();
+    if (saving || !activeGymId) return;
+    setError('');
+    setNotice('');
+    setSaving(true);
+    try {
+      const payload = {
+        gymName: profileForm.gymName,
+        phone: profileForm.phone,
+        description: profileForm.description,
+        operatingHours: profileForm.operatingHours,
+        city: profileForm.city,
+        address: profileForm.address,
+        state: profileForm.state,
+        country: profileForm.country,
+        postalCode: profileForm.postalCode,
+      };
+      if (isOwner) payload.status = profileForm.status;
+
+      const updatedGym = await updateGym(idToken, activeGymId, payload);
+      setGymBundle((prev) => ({ ...(prev || {}), gym: updatedGym || prev?.gym }));
+      onSessionUpdate({
+        ...session,
+        me: {
+          ...session.me,
+          gyms: gyms.map((g) =>
+            g.gymId === activeGymId && updatedGym
+              ? {
+                  ...g,
+                  gymName: updatedGym.gymName,
+                  status: updatedGym.status,
+                  location: updatedGym.location,
+                }
+              : g
+          ),
+        },
+      });
+      setPanel(null);
+      setNotice('Updated gym profile.');
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to update gym profile.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveSettings(event) {
+    event.preventDefault();
+    if (saving || !activeGymId) return;
+    setError('');
+    setNotice('');
+    setSaving(true);
+    try {
+      const payload = {
+        checkinMode: settingsForm.checkinMode,
+        timezone: settingsForm.timezone,
+        currency: settingsForm.currency,
+        autoRenewReminderDays: settingsForm.autoRenewReminderDays,
+      };
+      if (settingsForm.clearDefaultPassword) {
+        payload.defaultMemberPassword = null;
+      } else if (settingsForm.defaultMemberPassword.trim()) {
+        payload.defaultMemberPassword = settingsForm.defaultMemberPassword.trim();
+      }
+
+      const updatedSettings = await updateGymSettings(idToken, activeGymId, payload);
+      setGymBundle((prev) => ({
+        ...(prev || {}),
+        settings: updatedSettings || prev?.settings,
+      }));
+      setPanel(null);
+      setNotice('Saved gym operational settings.');
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to save gym settings.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateGym(event) {
+    event.preventDefault();
+    if (saving) return;
+    setError('');
+    setNotice('');
+    setSaving(true);
+    try {
+      const created = await createGym(idToken, createForm);
+      const me = await getCurrentUser(idToken);
+      onSessionUpdate({ ...session, me });
+      setPanel(null);
+      setCreateForm(emptyCreateGymForm());
+      setNotice(`Created "${created?.gym?.gymName || createForm.gymName}".`);
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to create gym.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#111116] p-4 sm:px-5 sm:py-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight text-white">Gym &amp; Account</h1>
+          <p className="mt-0.5 break-words text-xs text-zinc-400">
+            {user?.email || user?.username || user?.userId}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefreshGyms}
+            disabled={loadingGyms}
+            className={secondaryBtnClass}
+          >
+            {loadingGyms ? 'Syncing...' : 'Sync account'}
+          </button>
+          <button type="button" onClick={openCreateGym} className={primaryBtnClass}>
+            New gym
+          </button>
+        </div>
+      </div>
+
       <Alert type="success">{notice}</Alert>
       <Alert type="error">{error}</Alert>
 
-      <div className="space-y-5 text-sm">
-        <section className="rounded-md border border-gray-200 bg-gray-50 p-4 space-y-1.5">
-          <h2 className="font-semibold text-gray-900">User profile</h2>
-          <p className="text-gray-700">
-            <span className="text-gray-500">Name:</span> {user?.name || user?.username || '—'}
-          </p>
-          <p className="text-gray-700">
-            <span className="text-gray-500">Email:</span> {user?.email || '—'}
-          </p>
-          <p className="text-gray-700">
-            <span className="text-gray-500">Auth provider:</span> {user?.authProvider || '—'}
-          </p>
-          <p className="text-gray-700 break-all">
-            <span className="text-gray-500">User ID:</span> {user?.userId || '—'}
-          </p>
-        </section>
-
-        {activeGym && (
-          <section className="rounded-md border border-gray-200 p-4 space-y-1.5">
-            <h2 className="font-semibold text-gray-900">Active gym</h2>
-            <p className="text-gray-900 font-medium">{activeGym.gymName}</p>
-            <p className="text-gray-700">
-              <span className="text-gray-500">Role:</span> {activeGym.role} ·{' '}
-              <span className="text-gray-500">Status:</span> {activeGym.status}
-            </p>
-            <p className="text-gray-700 break-all">
-              <span className="text-gray-500">Gym ID:</span> {activeGym.gymId}
-            </p>
-            {activeGym.location?.city && (
-              <p className="text-gray-700">
-                <span className="text-gray-500">Location:</span>{' '}
-                {[
-                  activeGym.location.address,
-                  activeGym.location.city,
-                  activeGym.location.state,
-                  activeGym.location.country,
-                  activeGym.location.postalCode,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
+      {/* Top Overview Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <GlowCard variantIdx={0} innerClassName="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Active Role
               </p>
-            )}
-          </section>
-        )}
+              <p className="mt-1.5 text-xl font-semibold text-white">{activeRole || 'NONE'}</p>
+              <p className="mt-0.5 truncate text-xs text-zinc-300">
+                {gymProfile?.gymName || 'No active gym'}
+              </p>
+            </div>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] text-white">
+              <ShieldIcon className="h-4 w-4" />
+            </span>
+          </div>
+        </GlowCard>
 
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-gray-900">Your gyms ({gyms.length})</h2>
+        <GlowCard variantIdx={1} innerClassName="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Check-In Mode
+              </p>
+              <p className="mt-1.5 text-lg font-semibold text-white">
+                {gymSettings?.checkinMode || (loadingDetail ? 'Loading...' : '—')}
+              </p>
+              <p className="mt-0.5 text-xs text-zinc-300">
+                {gymSettings
+                  ? `${gymSettings.currency} · ${gymSettings.timezone}`
+                  : 'Gym operational defaults'}
+              </p>
+            </div>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] text-white">
+              <ZapIcon className="h-4 w-4" />
+            </span>
+          </div>
+        </GlowCard>
+
+        <GlowCard variantIdx={2} innerClassName="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Linked Gyms
+              </p>
+              <p className="mt-1.5 text-xl font-semibold text-white">{gyms.length}</p>
+              <p className="mt-0.5 text-xs text-zinc-300">
+                {invites.length > 0
+                  ? `${invites.length} pending invite${invites.length === 1 ? '' : 's'}`
+                  : 'No pending invites'}
+              </p>
+            </div>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] text-white">
+              <BuildingIcon className="h-4 w-4" />
+            </span>
+          </div>
+        </GlowCard>
+      </div>
+
+      {/* Pending Staff Invites */}
+      {invites.length > 0 && (
+        <section className="rounded-2xl border border-[#F25E18]/40 bg-[#111116] p-4 space-y-3 sm:p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Pending Staff Invitations ({invites.length})
+            </h2>
+            <p className="text-xs text-zinc-400">
+              You have been invited to join the gym workspaces below.
+            </p>
+          </div>
+          <ul className="divide-y divide-white/10 rounded-xl border border-white/10 bg-[#16161C]">
+            {invites.map((invite) => (
+              <li
+                key={invite.gymId}
+                className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium text-white break-words">
+                      {invite.gymName || invite.gymId}
+                    </p>
+                    <StatusBadge value={invite.role} />
+                    <StatusBadge value={invite.status} />
+                  </div>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    {invite.fullName} · {invite.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleAcceptInvite(invite)}
+                  disabled={acceptingGymId === invite.gymId}
+                  className={primaryBtnClass}
+                >
+                  {acceptingGymId === invite.gymId ? 'Joining...' : 'Accept invite'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Create Gym Form */}
+      {panel === 'create-gym' && (
+        <form
+          onSubmit={handleCreateGym}
+          className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">Create a new gym</h2>
             <button
               type="button"
-              onClick={handleRefreshGyms}
-              disabled={loadingGyms}
-              className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              onClick={() => setPanel(null)}
+              className="text-xs text-zinc-400 hover:text-white"
             >
-              {loadingGyms ? 'Refreshing...' : 'Refresh'}
+              Cancel
             </button>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field id="new-gym-name" label="Gym name *">
+              <input
+                id="new-gym-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                value={createForm.gymName}
+                onChange={(e) => setCreateForm((p) => ({ ...p, gymName: e.target.value }))}
+                placeholder="Iron Forge Downtown"
+                className={inputClass}
+              />
+            </Field>
+            <Field id="new-gym-phone" label="Phone">
+              <input
+                id="new-gym-phone"
+                type="tel"
+                value={createForm.phone}
+                onChange={(e) => setCreateForm((p) => ({ ...p, phone: e.target.value }))}
+                placeholder="+91 98765 43210"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field id="new-gym-city" label="City *">
+              <input
+                id="new-gym-city"
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                value={createForm.city}
+                onChange={(e) => setCreateForm((p) => ({ ...p, city: e.target.value }))}
+                placeholder="Bengaluru"
+                className={inputClass}
+              />
+            </Field>
+            <Field id="new-gym-state" label="State">
+              <input
+                id="new-gym-state"
+                type="text"
+                value={createForm.state}
+                onChange={(e) => setCreateForm((p) => ({ ...p, state: e.target.value }))}
+                placeholder="Karnataka"
+                className={inputClass}
+              />
+            </Field>
+            <Field id="new-gym-country" label="Country">
+              <input
+                id="new-gym-country"
+                type="text"
+                maxLength={10}
+                value={createForm.country}
+                onChange={(e) => setCreateForm((p) => ({ ...p, country: e.target.value }))}
+                placeholder="IN"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field id="new-gym-address" label="Address">
+              <input
+                id="new-gym-address"
+                type="text"
+                maxLength={200}
+                value={createForm.address}
+                onChange={(e) => setCreateForm((p) => ({ ...p, address: e.target.value }))}
+                placeholder="12 MG Road"
+                className={inputClass}
+              />
+            </Field>
+            <Field id="new-gym-postal" label="Postal code">
+              <input
+                id="new-gym-postal"
+                type="text"
+                maxLength={20}
+                value={createForm.postalCode}
+                onChange={(e) => setCreateForm((p) => ({ ...p, postalCode: e.target.value }))}
+                placeholder="560001"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field id="new-gym-currency" label="Currency">
+              <select
+                id="new-gym-currency"
+                value={createForm.currency}
+                onChange={(e) => setCreateForm((p) => ({ ...p, currency: e.target.value }))}
+                className={inputClass}
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="new-gym-mode" label="Check-in mode">
+              <select
+                id="new-gym-mode"
+                value={createForm.checkinMode}
+                onChange={(e) => setCreateForm((p) => ({ ...p, checkinMode: e.target.value }))}
+                className={inputClass}
+              >
+                {CHECKIN_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="new-gym-tz" label="Timezone">
+              <input
+                id="new-gym-tz"
+                type="text"
+                value={createForm.timezone}
+                onChange={(e) => setCreateForm((p) => ({ ...p, timezone: e.target.value }))}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field id="new-gym-hours" label="Operating hours">
+              <input
+                id="new-gym-hours"
+                type="text"
+                maxLength={250}
+                value={createForm.operatingHours}
+                onChange={(e) => setCreateForm((p) => ({ ...p, operatingHours: e.target.value }))}
+                placeholder="Mon–Sat 5:30 AM – 10:30 PM"
+                className={inputClass}
+              />
+            </Field>
+            <Field id="new-gym-reminder" label="Renewal reminder (days before expiry)">
+              <input
+                id="new-gym-reminder"
+                type="number"
+                min="1"
+                max="60"
+                value={createForm.autoRenewReminderDays}
+                onChange={(e) =>
+                  setCreateForm((p) => ({ ...p, autoRenewReminderDays: e.target.value }))
+                }
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <Field id="new-gym-desc" label="Description">
+            <input
+              id="new-gym-desc"
+              type="text"
+              maxLength={500}
+              value={createForm.description}
+              onChange={(e) => setCreateForm((p) => ({ ...p, description: e.target.value }))}
+              placeholder="Strength & conditioning studio"
+              className={inputClass}
+            />
+          </Field>
+
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+            <input
+              type="checkbox"
+              checked={createForm.setAsDefault}
+              onChange={(e) => setCreateForm((p) => ({ ...p, setAsDefault: e.target.checked }))}
+              className="h-4 w-4 rounded border-white/25 bg-[#16161C] accent-[#F25E18]"
+            />
+            Switch active workspace to this gym after creating it
+          </label>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => setPanel(null)} className={secondaryBtnClass}>
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className={primaryBtnClass}>
+              {saving ? 'Creating...' : 'Create gym'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Active Gym Profile & Settings */}
+      {gymProfile && (
+        <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-white">{gymProfile.gymName}</h2>
+                <StatusBadge value={activeRole} />
+                <StatusBadge value={gymProfile.status} />
+              </div>
+              <p className="mt-1 break-all text-xs text-zinc-400">
+                {loadingDetail ? 'Refreshing gym settings...' : `Gym ID: ${gymProfile.gymId}`}
+              </p>
+            </div>
+            {canEditGym && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={openEditProfile} className={secondaryBtnClass}>
+                  Edit profile
+                </button>
+                <button type="button" onClick={openEditSettings} className={secondaryBtnClass}>
+                  Edit settings
+                </button>
+              </div>
+            )}
+          </div>
+
+          {panel === 'edit-profile' && canEditGym && (
+            <form
+              onSubmit={handleSaveProfile}
+              className="rounded-xl border border-[#F25E18]/30 bg-[#16161C] p-4 space-y-4"
+            >
+              <h3 className="text-sm font-semibold text-white">Update gym profile</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field id="edit-gym-name" label="Gym name *">
+                  <input
+                    id="edit-gym-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={profileForm.gymName}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, gymName: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field id="edit-gym-phone" label="Phone">
+                  <input
+                    id="edit-gym-phone"
+                    type="tel"
+                    value={profileForm.phone}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field id="edit-gym-city" label="City *">
+                  <input
+                    id="edit-gym-city"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={profileForm.city}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, city: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field id="edit-gym-state" label="State">
+                  <input
+                    id="edit-gym-state"
+                    type="text"
+                    value={profileForm.state}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, state: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field id="edit-gym-country" label="Country">
+                  <input
+                    id="edit-gym-country"
+                    type="text"
+                    maxLength={10}
+                    value={profileForm.country}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, country: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field id="edit-gym-address" label="Address">
+                  <input
+                    id="edit-gym-address"
+                    type="text"
+                    value={profileForm.address}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, address: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field id="edit-gym-postal" label="Postal code">
+                  <input
+                    id="edit-gym-postal"
+                    type="text"
+                    value={profileForm.postalCode}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, postalCode: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <Field id="edit-gym-hours" label="Operating hours">
+                <input
+                  id="edit-gym-hours"
+                  type="text"
+                  maxLength={250}
+                  value={profileForm.operatingHours}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, operatingHours: e.target.value }))
+                  }
+                  placeholder="Mon–Sat 5:30 AM – 10:30 PM"
+                  className={inputClass}
+                />
+              </Field>
+
+              <Field id="edit-gym-desc" label="Description">
+                <input
+                  id="edit-gym-desc"
+                  type="text"
+                  maxLength={500}
+                  value={profileForm.description}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, description: e.target.value }))}
+                  className={inputClass}
+                />
+              </Field>
+
+              {isOwner && (
+                <Field id="edit-gym-status" label="Gym status (Owner only)">
+                  <select
+                    id="edit-gym-status"
+                    value={profileForm.status}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, status: e.target.value }))}
+                    className={inputClass}
+                  >
+                    {GYM_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPanel(null)}
+                  className={secondaryBtnClass}
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className={primaryBtnClass}>
+                  {saving ? 'Saving...' : 'Save profile'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {panel === 'edit-settings' && canEditGym && (
+            <form
+              onSubmit={handleSaveSettings}
+              className="rounded-xl border border-[#F25E18]/30 bg-[#16161C] p-4 space-y-4"
+            >
+              <h3 className="text-sm font-semibold text-white">Update operational settings</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field id="set-checkin-mode" label="Check-in mode">
+                  <select
+                    id="set-checkin-mode"
+                    value={settingsForm.checkinMode}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({ ...p, checkinMode: e.target.value }))
+                    }
+                    className={inputClass}
+                  >
+                    {CHECKIN_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="set-currency" label="Currency">
+                  <select
+                    id="set-currency"
+                    value={settingsForm.currency}
+                    onChange={(e) => setSettingsForm((p) => ({ ...p, currency: e.target.value }))}
+                    className={inputClass}
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="set-timezone" label="Timezone">
+                  <input
+                    id="set-timezone"
+                    type="text"
+                    required
+                    value={settingsForm.timezone}
+                    onChange={(e) => setSettingsForm((p) => ({ ...p, timezone: e.target.value }))}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field id="set-reminder-days" label="Auto-renew reminder (days, 1–60)">
+                  <input
+                    id="set-reminder-days"
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={settingsForm.autoRenewReminderDays}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({ ...p, autoRenewReminderDays: e.target.value }))
+                    }
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <div className="space-y-2 border-t border-white/10 pt-3">
+                <Field
+                  id="set-default-member-pwd"
+                  label="Custom default member portal password (optional)"
+                  hint="4–128 characters. Leave blank to keep the current setting."
+                >
+                  <PasswordInput
+                    id="set-default-member-pwd"
+                    value={settingsForm.defaultMemberPassword}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        defaultMemberPassword: e.target.value,
+                        clearDefaultPassword: false,
+                      }))
+                    }
+                    placeholder="Enter new default password"
+                    disabled={settingsForm.clearDefaultPassword}
+                  />
+                </Field>
+                {gymSettings?.usingCustomDefaultMemberPassword && (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={settingsForm.clearDefaultPassword}
+                      onChange={(e) =>
+                        setSettingsForm((p) => ({
+                          ...p,
+                          clearDefaultPassword: e.target.checked,
+                          defaultMemberPassword: e.target.checked ? '' : p.defaultMemberPassword,
+                        }))
+                      }
+                      className="h-4 w-4 rounded border-white/25 bg-[#16161C] accent-[#F25E18]"
+                    />
+                    Clear custom default password (fall back to gym name)
+                  </label>
+                )}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPanel(null)}
+                  className={secondaryBtnClass}
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className={primaryBtnClass}>
+                  {saving ? 'Saving...' : 'Save settings'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+            <div className="rounded-xl border border-white/10 bg-[#16161C] p-4 space-y-1.5">
+              <p className="font-semibold text-white">Profile Details</p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Phone:</span> {gymProfile.phone || '—'}
+              </p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Operating hours:</span>{' '}
+                {gymProfile.operatingHours || '—'}
+              </p>
+              <p className="text-zinc-200 break-words">
+                <span className="text-zinc-400">Location:</span>{' '}
+                {[
+                  gymProfile.location?.address,
+                  gymProfile.location?.city,
+                  gymProfile.location?.state,
+                  gymProfile.location?.country,
+                  gymProfile.location?.postalCode,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || '—'}
+              </p>
+              <p className="text-zinc-200 break-words">
+                <span className="text-zinc-400">Description:</span>{' '}
+                {gymProfile.description || '—'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-[#16161C] p-4 space-y-1.5">
+              <p className="font-semibold text-white">Operational Settings</p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Check-in mode:</span>{' '}
+                {gymSettings?.checkinMode || '—'}
+              </p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Timezone:</span> {gymSettings?.timezone || '—'}
+              </p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Currency:</span> {gymSettings?.currency || '—'}
+              </p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Renewal reminder window:</span>{' '}
+                {gymSettings?.autoRenewReminderDays
+                  ? `${gymSettings.autoRenewReminderDays} days before expiry`
+                  : '—'}
+              </p>
+              <p className="text-zinc-200">
+                <span className="text-zinc-400">Member portal default password:</span>{' '}
+                {gymSettings
+                  ? gymSettings.usingCustomDefaultMemberPassword
+                    ? 'Custom password configured'
+                    : 'Using gym name'
+                  : '—'}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Gym Switcher & User Profile */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-3 sm:p-5">
+          <h2 className="text-sm font-semibold text-white">Your gyms ({gyms.length})</h2>
           {gyms.length === 0 ? (
-            <p className="rounded-md border border-gray-200 p-3 text-gray-600">
+            <p className="rounded-xl border border-white/10 bg-[#16161C] p-3 text-sm text-zinc-400">
               No gyms linked to this account yet.
             </p>
           ) : (
-            <ul className="divide-y divide-gray-200 rounded-md border border-gray-200">
+            <ul className="divide-y divide-white/10 rounded-xl border border-white/10 bg-[#16161C]">
               {gyms.map((gym) => {
                 const isActive = gym.gymId === activeGymId;
                 return (
-                  <li key={gym.gymId} className="flex items-center justify-between gap-3 p-3">
-                    <div>
-                      <p className="font-medium text-gray-900">{gym.gymName}</p>
-                      <p className="text-xs text-gray-500">
+                  <li
+                    key={gym.gymId}
+                    className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-white break-words">{gym.gymName}</p>
+                      <p className="text-xs text-zinc-400">
                         {gym.role} · {gym.status}
                       </p>
                     </div>
                     {isActive ? (
-                      <span className="rounded bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">
+                      <span className="rounded-full bg-[#F25E18]/20 px-3 py-1 text-xs font-medium text-[#FF8A4C]">
                         Active
                       </span>
                     ) : (
@@ -172,7 +1074,7 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
                         type="button"
                         onClick={() => handleSwitchGym(gym.gymId)}
                         disabled={Boolean(switchingGymId)}
-                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        className={secondaryBtnClass}
                       >
                         {switchingGymId === gym.gymId ? 'Switching...' : 'Switch'}
                       </button>
@@ -183,7 +1085,23 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
             </ul>
           )}
         </section>
+
+        <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-2 text-sm sm:p-5">
+          <h2 className="font-semibold text-white">User profile</h2>
+          <p className="text-zinc-200">
+            <span className="text-zinc-400">Name:</span> {user?.name || user?.username || '—'}
+          </p>
+          <p className="text-zinc-200 break-words">
+            <span className="text-zinc-400">Email:</span> {user?.email || '—'}
+          </p>
+          <p className="text-zinc-200">
+            <span className="text-zinc-400">Auth provider:</span> {user?.authProvider || '—'}
+          </p>
+          <p className="text-zinc-200 break-all">
+            <span className="text-zinc-400">User ID:</span> {user?.userId || '—'}
+          </p>
+        </section>
       </div>
-    </PageCard>
+    </div>
   );
 }
