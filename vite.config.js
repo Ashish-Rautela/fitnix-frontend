@@ -1,9 +1,29 @@
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+function spaRouteFallbacks() {
+  return {
+    name: 'fitnix-spa-route-fallbacks',
+    closeBundle() {
+      const distDir = join(process.cwd(), 'dist');
+      const indexFile = join(distDir, 'index.html');
+      if (!existsSync(indexFile)) return;
+
+      for (const route of ['auth/callback', 'member', 'member/check-in']) {
+        const routeDir = join(distDir, route);
+        mkdirSync(routeDir, { recursive: true });
+        copyFileSync(indexFile, join(routeDir, 'index.html'));
+      }
+      copyFileSync(indexFile, join(distDir, '404.html'));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), spaRouteFallbacks()],
   server: {
     // Matches Backend identityservice dev CORS and Cognito CallbackURLs
     port: 5173,
