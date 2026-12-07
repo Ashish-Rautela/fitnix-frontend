@@ -407,6 +407,8 @@ export default function BillingPage({
   const sub = overview?.subscription;
   const saasPayments = overview?.payments || [];
   const catalogPlans = overview?.plans || SAAS_PLANS_FALLBACK;
+  const basicCatalogPlan = catalogPlans.find((p) => p.planCode === 'BASIC') || SAAS_PLANS_FALLBACK[0];
+  const basicPriceInr = basicCatalogPlan?.priceInr ?? 499;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -434,7 +436,7 @@ export default function BillingPage({
               </h1>
               <p className="max-w-2xl text-sm text-zinc-300">
                 Dashboard analytics, member profiles, QR check-ins, CRM leads, and staff management require an active{' '}
-                <strong className="text-white">Basic ({formatInr(499)}/month)</strong> plan via Razorpay.
+                <strong className="text-white">Basic ({formatInr(basicPriceInr)}/month)</strong> plan via Razorpay.
               </p>
             </div>
 
@@ -468,7 +470,7 @@ export default function BillingPage({
               {activeGym?.gymName}
               {sub?.hasActiveAccess && sub?.currentPeriodEnd
                 ? ` · Basic active through ${formatDateLabel(sub.currentPeriodEnd)}`
-                : ` · Activate Basic (${formatInr(499)}/mo) to unlock all workspace tools`}
+                : ` · Activate Basic (${formatInr(basicPriceInr)}/mo) to unlock all workspace tools`}
             </p>
           </div>
 
@@ -543,7 +545,7 @@ export default function BillingPage({
           <div>
             <h2 className="text-base font-semibold text-white">Fitnix Platform Plans</h2>
             <p className="text-xs text-zinc-400">
-              Start on Basic at {formatInr(499)}/month. WhatsApp &amp; automation tools launch soon in Premium.
+              Start on Basic at {formatInr(basicPriceInr)}/month. WhatsApp &amp; automation tools launch soon in Premium.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-300">

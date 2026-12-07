@@ -141,6 +141,14 @@ function paymentRequest(path, options = {}) {
   });
 }
 
+export async function getPublicPlans(options = {}) {
+  const { data } = await paymentRequest('/billing/plans', {
+    method: 'GET',
+    ...options,
+  });
+  return data?.plans || SAAS_PLANS_FALLBACK;
+}
+
 export async function getBillingOverview(token, gymId, options = {}) {
   assertAuthAndGym(token, gymId);
   const { data } = await paymentRequest(`/gyms/${encodeURIComponent(gymId)}/billing`, {

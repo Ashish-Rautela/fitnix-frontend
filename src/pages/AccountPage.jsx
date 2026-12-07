@@ -465,12 +465,16 @@ export default function AccountPage({
               </p>
               <p className="mt-1.5 text-lg font-semibold text-white">
                 {billingOverview?.subscription?.hasActiveAccess
-                  ? `Basic (${formatInr(499)}/mo)`
+                  ? `Basic (${formatInr(billingOverview?.subscription?.amountInr ?? 499)}/mo)`
                   : 'Upgrade Needed'}
               </p>
               <div className="mt-1 flex items-center gap-2 text-xs text-zinc-300">
                 <span>
-                  {billingOverview?.subscription?.hasActiveAccess ? 'Active' : 'Basic Rs. 499/mo'}
+                  {billingOverview?.subscription?.hasActiveAccess
+                    ? 'Active'
+                    : `Basic ${formatInr(
+                        billingOverview?.plans?.find((p) => p.planCode === 'BASIC')?.priceInr ?? 499
+                      )}/mo`}
                 </span>
                 {onOpenBilling && (
                   <button

@@ -23,6 +23,7 @@ import {
   cancelSaasSubscription,
   createSaasCheckout,
   getBillingOverview,
+  getPublicPlans,
   listMemberPayments,
   recordMemberPayment,
   SAAS_PLANS_FALLBACK,
@@ -233,6 +234,7 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
   );
 
   const { calls, fetchImpl } = mockFetch([
+    { body: { success: true, data: { plans: [{ planCode: 'BASIC', priceInr: 1, purchasable: true }, { planCode: 'PREMIUM', priceInr: null, comingSoon: true, purchasable: false }] } } },
     { body: { success: true, data: { subscription: { hasActiveAccess: false }, plans: SAAS_PLANS_FALLBACK } } },
     { status: 201, body: { success: true, data: { checkout: { checkoutId: 'c1', razorpayOrderId: 'order_1' } } } },
     { body: { success: true, data: { subscription: { hasActiveAccess: true, status: 'ACTIVE' } } } },
@@ -241,6 +243,10 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { body: { success: true, data: { payments: [{ paymentId: 'mp1' }], summary: { collectedTotal: 1500 } } } },
     { body: { success: true, data: { payment: { paymentId: 'mp1', status: 'VOIDED' } } } },
   ]);
+
+  const pubPlans = await getPublicPlans({ config: baseConfig, fetchImpl });
+  assert.equal(pubPlans[0].priceInr, 1);
+  assert.equal(pubPlans[1].priceInr, null);
 
   const ov = await getBillingOverview('tok', 'g1', { config: baseConfig, fetchImpl });
   assert.equal(ov.subscription.hasActiveAccess, false);
@@ -252,7 +258,7 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(chk.checkout.razorpayOrderId, 'order_1');
-  assert.equal(calls[1].init.headers['Idempotency-Key'], 'idem-checkout-001');
+  assert.equal(calls[2].init.headers['Idempotency-Key'], 'idem-checkout-001');
 
   const ver = await verifySaasPayment(
     'tok',
@@ -262,10 +268,10 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(ver.subscription.hasActiveAccess, true);
-  assert.equal(calls[2].init.headers['Idempotency-Key'], 'idem-verify-001');
+  assert.equal(calls[3].init.headers['Idempotency-Key'], 'idem-verify-001');
 
   await cancelSaasSubscription('tok', 'g1', { idempotencyKey: 'idem-cancel-001' }, { config: baseConfig, fetchImpl });
-  assert.equal(calls[3].init.headers['Idempotency-Key'], 'idem-cancel-001');
+  assert.equal(calls[4].init.headers['Idempotency-Key'], 'idem-cancel-001');
 
   const rec = await recordMemberPayment(
     'tok',
@@ -275,7 +281,7 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(rec.payment.paymentId, 'mp1');
-  assert.equal(calls[4].init.headers['Idempotency-Key'], 'idem-mpay-001');
+  assert.equal(calls[5].init.headers['Idempotency-Key'], 'idem-mpay-001');
 
   const ledger = await listMemberPayments('tok', 'g1', { memberId: 'm1' }, { config: baseConfig, fetchImpl });
   assert.equal(ledger.summary.collectedTotal, 1500);
@@ -288,5 +294,5 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(voided.payment.status, 'VOIDED');
-  assert.equal(calls[6].init.headers['Idempotency-Key'], 'idem-void-001');
+  assert.equal(calls[7].init.headers['Idempotency-Key'], 'idem-void-001');
 });

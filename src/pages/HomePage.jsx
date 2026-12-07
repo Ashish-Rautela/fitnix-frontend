@@ -18,6 +18,7 @@ import {
   UsersIcon,
   WalletIcon,
 } from '../components/Icons.jsx';
+import { getPublicPlans, SAAS_PLANS_FALLBACK } from '../api/payments.js';
 import { FitnixMark, GlowCard } from '../components/ui.jsx';
 import SubscriptionPlansGrid from '../components/SubscriptionPlansGrid.jsx';
 
@@ -378,6 +379,23 @@ export default function HomePage({ onNavigate }) {
     activeTab === 'gym' ? 'md:grid-cols-3' : 'md:grid-cols-2';
   const defaultServiceId =
     visibleServices[Math.floor((visibleServices.length - 1) / 2)]?.id;
+  const [publicPlans, setPublicPlans] = useState(SAAS_PLANS_FALLBACK);
+
+  useEffect(() => {
+    let active = true;
+    getPublicPlans()
+      .then((plans) => {
+        if (active && Array.isArray(plans) && plans.length > 0) {
+          setPublicPlans(plans);
+        }
+      })
+      .catch(() => {
+        // Keep static fallback cleanly if backend URL is unset or offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let aligned = false;
@@ -727,6 +745,7 @@ export default function HomePage({ onNavigate }) {
 
           <Reveal delayMs={90}>
             <SubscriptionPlansGrid
+              plans={publicPlans}
               mode="marketing"
               onSelectBasic={() => onNavigate('register')}
             />
