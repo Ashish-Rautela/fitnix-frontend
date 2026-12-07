@@ -18,6 +18,12 @@ const BADGE_STYLES = {
   SUSPENDED: 'bg-red-500/15 text-red-300 border-red-500/30',
   INACTIVE: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   PENDING: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  CANCELLED: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  HALTED: 'bg-red-500/15 text-red-300 border-red-500/30',
+  CAPTURED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  PAID: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  VOIDED: 'bg-red-500/15 text-red-300 border-red-500/30',
+  COMING_SOON: 'bg-[#E7B882]/15 text-[#FFE3C2] border-[#E7B882]/35',
   NEW: 'bg-[#F25E18]/15 text-[#FFB380] border-[#F25E18]/35',
   CONTACTED: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
   TRIAL: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
@@ -147,6 +153,7 @@ const NAV_ITEMS = [
   { id: 'attendance', label: 'Attendance' },
   { id: 'leads', label: 'Leads' },
   { id: 'staff', label: 'Staff' },
+  { id: 'billing', label: 'Billing & Payments' },
   { id: 'account', label: 'Gym & Account' },
 ];
 

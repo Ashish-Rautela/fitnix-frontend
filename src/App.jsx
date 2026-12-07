@@ -9,9 +9,11 @@ import {
   saveStoredActivePage,
   saveStoredSession,
 } from './api/auth.js';
-import { AppShell, PageCard } from './components/ui.jsx';
+import { getBillingOverview } from './api/payments.js';
+import { Alert, AppShell, PageCard, primaryBtnClass, secondaryBtnClass } from './components/ui.jsx';
 import AccountPage from './pages/AccountPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
+import BillingPage from './pages/BillingPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LeadsPage from './pages/LeadsPage.jsx';
@@ -29,7 +31,16 @@ const VALID_WORKSPACE_PAGES = new Set([
   'attendance',
   'leads',
   'staff',
+  'billing',
   'account',
+]);
+
+const GATED_WORKSPACE_PAGES = new Set([
+  'dashboard',
+  'members',
+  'attendance',
+  'leads',
+  'staff',
 ]);
 
 // Deduplicates /auth/callback code exchange under React StrictMode's double effect mount.
@@ -88,6 +99,78 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [callbackPending, setCallbackPending] = useState(isCallbackRoute);
   const restoredBootTokenRef = useRef(isCallbackRoute ? null : session?.tokens?.idToken || null);
+
+  const sessionToken = session?.tokens?.idToken || null;
+  const sessionGyms = session?.me?.gyms || [];
+  const activeGymObj =
+    sessionGyms.find((g) => g.gymId === session?.me?.user?.defaultGymId) || sessionGyms[0] || null;
+  const activeGymIdForBilling = session && !session.me?.requiresOnboarding ? activeGymObj?.gymId || null : null;
+
+  const [billingState, setBillingState] = useState({
+    gymId: null,
+    loading: false,
+    error: '',
+    data: null,
+  });
+  const [billingRefreshTick, setBillingRefreshTick] = useState(0);
+
+  useEffect(() => {
+    if (!sessionToken || !activeGymIdForBilling) {
+      setBillingState({ gymId: null, loading: false, error: '', data: null });
+      return undefined;
+    }
+
+    let cancelled = false;
+    setBillingState((prev) => ({
+      gymId: activeGymIdForBilling,
+      loading: true,
+      error: '',
+      data: prev.gymId === activeGymIdForBilling ? prev.data : null,
+    }));
+
+    getBillingOverview(sessionToken, activeGymIdForBilling)
+      .then((data) => {
+        if (cancelled) return;
+        setBillingState({
+          gymId: activeGymIdForBilling,
+          loading: false,
+          error: '',
+          data,
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err?.status === 401) {
+          saveStoredSession(null);
+          saveStoredActivePage(null);
+          setSessionState(null);
+          setActivePageState('dashboard');
+          setAuthNotice('');
+          setAuthError('Your session expired. Please sign in again.');
+          setAuthView('login');
+          return;
+        }
+        setBillingState({
+          gymId: activeGymIdForBilling,
+          loading: false,
+          error: err?.message || 'Unable to verify gym subscription status.',
+          data: null,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken, activeGymIdForBilling, billingRefreshTick]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    function handleSubscriptionRequired() {
+      setBillingRefreshTick((t) => t + 1);
+    }
+    window.addEventListener('fitnix:subscription-required', handleSubscriptionRequired);
+    return () => window.removeEventListener('fitnix:subscription-required', handleSubscriptionRequired);
+  }, []);
 
   function updateSession(updater) {
     setSessionState((prev) => {
@@ -258,6 +341,22 @@ export default function App() {
     const gyms = session.me?.gyms || [];
     const activeGym = gyms.find((g) => g.gymId === user?.defaultGymId) || gyms[0] || null;
     const userLabel = user?.email || user?.username || user?.userId;
+    const isGatedPage = GATED_WORKSPACE_PAGES.has(activePage);
+    const billingReadyForActiveGym = Boolean(
+      activeGym?.gymId && billingState.gymId === activeGym.gymId
+    );
+    const hasActiveSubscription = Boolean(
+      billingReadyForActiveGym && billingState.data?.subscription?.hasActiveAccess
+    );
+    const showBillingLoading = Boolean(
+      isGatedPage && activeGym?.gymId && (!billingReadyForActiveGym || (billingState.loading && !billingState.data))
+    );
+    const showBillingError = Boolean(
+      isGatedPage && activeGym?.gymId && billingReadyForActiveGym && !billingState.loading && billingState.error && !billingState.data
+    );
+    const showPaywall = Boolean(
+      isGatedPage && activeGym?.gymId && billingReadyForActiveGym && billingState.data && !hasActiveSubscription
+    );
 
     return (
       <AppShell
@@ -267,7 +366,58 @@ export default function App() {
         userLabel={userLabel}
         onSignOut={handleSignOut}
       >
-        {activePage === 'dashboard' && (
+        {showBillingLoading && (
+          <div className="mx-auto max-w-3xl rounded-2xl border border-white/12 bg-[#111116] p-6 text-sm text-zinc-400">
+            Verifying active Fitnix subscription for {activeGym?.gymName || 'your gym'}...
+          </div>
+        )}
+
+        {showBillingError && (
+          <div className="mx-auto max-w-3xl rounded-2xl border border-white/12 bg-[#111116] p-6 space-y-4">
+            <Alert type="error">{billingState.error}</Alert>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setBillingRefreshTick((t) => t + 1)}
+                className={primaryBtnClass}
+              >
+                Retry verification
+              </button>
+              <button
+                type="button"
+                onClick={() => selectPage('billing')}
+                className={secondaryBtnClass}
+              >
+                Open Billing &amp; Payments
+              </button>
+              <button
+                type="button"
+                onClick={() => selectPage('account')}
+                className={secondaryBtnClass}
+              >
+                Gym &amp; Account
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showPaywall && (
+          <BillingPage
+            key={`paywall-${activeGym?.gymId || 'no-gym'}`}
+            idToken={session.tokens.idToken}
+            activeGym={activeGym}
+            billingOverview={billingState.data}
+            paywallMode
+            blockedPage={activePage}
+            onBillingUpdated={(data) =>
+              setBillingState({ gymId: activeGym?.gymId || null, loading: false, error: '', data })
+            }
+            onOpenAccount={() => selectPage('account')}
+            onSessionExpired={handleSessionExpired}
+          />
+        )}
+
+        {!showBillingLoading && !showBillingError && !showPaywall && activePage === 'dashboard' && (
           <DashboardPage
             key={activeGym?.gymId || 'no-gym'}
             idToken={session.tokens.idToken}
@@ -275,7 +425,7 @@ export default function App() {
             onSessionExpired={handleSessionExpired}
           />
         )}
-        {activePage === 'members' && (
+        {!showBillingLoading && !showBillingError && !showPaywall && activePage === 'members' && (
           <MembersPage
             key={activeGym?.gymId || 'no-gym'}
             idToken={session.tokens.idToken}
@@ -283,7 +433,7 @@ export default function App() {
             onSessionExpired={handleSessionExpired}
           />
         )}
-        {activePage === 'attendance' && (
+        {!showBillingLoading && !showBillingError && !showPaywall && activePage === 'attendance' && (
           <AttendancePage
             key={activeGym?.gymId || 'no-gym'}
             idToken={session.tokens.idToken}
@@ -292,7 +442,7 @@ export default function App() {
             onSessionExpired={handleSessionExpired}
           />
         )}
-        {activePage === 'leads' && (
+        {!showBillingLoading && !showBillingError && !showPaywall && activePage === 'leads' && (
           <LeadsPage
             key={activeGym?.gymId || 'no-gym'}
             idToken={session.tokens.idToken}
@@ -300,7 +450,7 @@ export default function App() {
             onSessionExpired={handleSessionExpired}
           />
         )}
-        {activePage === 'staff' && (
+        {!showBillingLoading && !showBillingError && !showPaywall && activePage === 'staff' && (
           <StaffPage
             key={activeGym?.gymId || 'no-gym'}
             idToken={session.tokens.idToken}
@@ -310,9 +460,24 @@ export default function App() {
             onSessionExpired={handleSessionExpired}
           />
         )}
+        {activePage === 'billing' && (
+          <BillingPage
+            key={`billing-${activeGym?.gymId || 'no-gym'}`}
+            idToken={session.tokens.idToken}
+            activeGym={activeGym}
+            billingOverview={billingReadyForActiveGym ? billingState.data : null}
+            onBillingUpdated={(data) =>
+              setBillingState({ gymId: activeGym?.gymId || null, loading: false, error: '', data })
+            }
+            onOpenAccount={() => selectPage('account')}
+            onSessionExpired={handleSessionExpired}
+          />
+        )}
         {activePage === 'account' && (
           <AccountPage
             session={session}
+            billingOverview={billingReadyForActiveGym ? billingState.data : null}
+            onOpenBilling={() => selectPage('billing')}
             onSessionUpdate={updateSession}
             onSessionExpired={handleSessionExpired}
           />

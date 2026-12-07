@@ -9,7 +9,8 @@ import {
   updateGymSettings,
 } from '../api/gym.js';
 import { acceptStaffInvite, listMyStaffInvites } from '../api/staff.js';
-import { BuildingIcon, ShieldIcon, ZapIcon } from '../components/Icons.jsx';
+import { formatInr } from '../api/payments.js';
+import { BuildingIcon, CreditCardIcon, ShieldIcon, ZapIcon } from '../components/Icons.jsx';
 import {
   Alert,
   Field,
@@ -77,7 +78,13 @@ function settingsToForm(settings) {
   };
 }
 
-export default function AccountPage({ session, onSessionUpdate, onSessionExpired }) {
+export default function AccountPage({
+  session,
+  billingOverview = null,
+  onOpenBilling,
+  onSessionUpdate,
+  onSessionExpired,
+}) {
   const idToken = session.tokens.idToken;
   const { user, gyms = [] } = session.me;
   const activeGymId = user?.defaultGymId || gyms[0]?.gymId || null;
@@ -392,7 +399,7 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
       <Alert type="error">{error}</Alert>
 
       {/* Top Overview Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <GlowCard variantIdx={0} innerClassName="p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -446,6 +453,38 @@ export default function AccountPage({ session, onSessionUpdate, onSessionExpired
             </div>
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] text-white">
               <BuildingIcon className="h-4 w-4" />
+            </span>
+          </div>
+        </GlowCard>
+
+        <GlowCard variantIdx={3} innerClassName="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Fitnix Plan
+              </p>
+              <p className="mt-1.5 text-lg font-semibold text-white">
+                {billingOverview?.subscription?.hasActiveAccess
+                  ? `Basic (${formatInr(499)}/mo)`
+                  : 'Upgrade Needed'}
+              </p>
+              <div className="mt-1 flex items-center gap-2 text-xs text-zinc-300">
+                <span>
+                  {billingOverview?.subscription?.hasActiveAccess ? 'Active' : 'Basic Rs. 499/mo'}
+                </span>
+                {onOpenBilling && (
+                  <button
+                    type="button"
+                    onClick={onOpenBilling}
+                    className="font-semibold text-[#FFB380] underline hover:text-white"
+                  >
+                    Manage
+                  </button>
+                )}
+              </div>
+            </div>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] text-white">
+              <CreditCardIcon className="h-4 w-4" />
             </span>
           </div>
         </GlowCard>

@@ -190,6 +190,16 @@ export async function apiRequest(
 
   const payload = await res.json().catch(() => null);
   if (!res.ok || payload?.success === false) {
+    if (res.status === 402 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(
+        new CustomEvent('fitnix:subscription-required', {
+          detail: {
+            code: payload?.code || 'SUBSCRIPTION_REQUIRED',
+            message: payload?.message || 'Active Fitnix Basic subscription required.',
+          },
+        })
+      );
+    }
     throw new AuthError(payload?.message || `Request failed (${res.status})`, {
       status: res.status,
       code: payload?.code || 'REQUEST_FAILED',

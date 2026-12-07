@@ -12,7 +12,23 @@ import {
   updateQrAttendanceConfig,
   verifyQrCode,
 } from './attendance.js';
-import { convertLead, createLead, deleteLead, listLeads, updateLead } from './crm.js';
+import {
+  convertLead,
+  createLead,
+  deleteLead,
+  listLeads,
+  updateLead,
+} from './crm.js';
+import {
+  cancelSaasSubscription,
+  createSaasCheckout,
+  getBillingOverview,
+  listMemberPayments,
+  recordMemberPayment,
+  SAAS_PLANS_FALLBACK,
+  verifySaasPayment,
+  voidMemberPayment,
+} from './payments.js';
 import { createGym, getGym, updateGym, updateGymSettings } from './gym.js';
 import {
   changeMemberPassword,
@@ -201,4 +217,76 @@ test('gym, staff, and crm endpoints match backend routes and validation', async 
   const conv = await convertLead('tok', 'g2', 'l1', { planId: 'p1' }, { config: baseConfig, fetchImpl });
   assert.equal(conv.member.memberId, 'm9');
   await deleteLead('tok', 'g2', 'l1', { config: baseConfig, fetchImpl });
+});
+
+test('paymentservice client enforces Premium Coming Soon, zero price exposure, and Idempotency-Key headers', async () => {
+  const premium = SAAS_PLANS_FALLBACK.find((p) => p.planCode === 'PREMIUM');
+  const basic = SAAS_PLANS_FALLBACK.find((p) => p.planCode === 'BASIC');
+  assert.equal(basic.priceInr, 499);
+  assert.equal(premium.comingSoon, true);
+  assert.equal(premium.priceInr, null);
+  assert.equal(premium.amountPaise, null);
+
+  await assert.rejects(
+    () => createSaasCheckout('tok', 'g1', { planCode: 'PREMIUM' }, { config: baseConfig }),
+    (err) => err instanceof AuthError && err.code === 'PLAN_COMING_SOON'
+  );
+
+  const { calls, fetchImpl } = mockFetch([
+    { body: { success: true, data: { subscription: { hasActiveAccess: false }, plans: SAAS_PLANS_FALLBACK } } },
+    { status: 201, body: { success: true, data: { checkout: { checkoutId: 'c1', razorpayOrderId: 'order_1' } } } },
+    { body: { success: true, data: { subscription: { hasActiveAccess: true, status: 'ACTIVE' } } } },
+    { body: { success: true, data: { subscription: { status: 'CANCELLED', hasActiveAccess: true } } } },
+    { status: 201, body: { success: true, data: { payment: { paymentId: 'mp1', amount: 1500 } } } },
+    { body: { success: true, data: { payments: [{ paymentId: 'mp1' }], summary: { collectedTotal: 1500 } } } },
+    { body: { success: true, data: { payment: { paymentId: 'mp1', status: 'VOIDED' } } } },
+  ]);
+
+  const ov = await getBillingOverview('tok', 'g1', { config: baseConfig, fetchImpl });
+  assert.equal(ov.subscription.hasActiveAccess, false);
+
+  const chk = await createSaasCheckout(
+    'tok',
+    'g1',
+    { planCode: 'BASIC', idempotencyKey: 'idem-checkout-001' },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(chk.checkout.razorpayOrderId, 'order_1');
+  assert.equal(calls[1].init.headers['Idempotency-Key'], 'idem-checkout-001');
+
+  const ver = await verifySaasPayment(
+    'tok',
+    'g1',
+    { checkoutId: 'c1', razorpay_order_id: 'order_1', razorpay_payment_id: 'pay_1', razorpay_signature: 'a'.repeat(64) },
+    { idempotencyKey: 'idem-verify-001' },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(ver.subscription.hasActiveAccess, true);
+  assert.equal(calls[2].init.headers['Idempotency-Key'], 'idem-verify-001');
+
+  await cancelSaasSubscription('tok', 'g1', { idempotencyKey: 'idem-cancel-001' }, { config: baseConfig, fetchImpl });
+  assert.equal(calls[3].init.headers['Idempotency-Key'], 'idem-cancel-001');
+
+  const rec = await recordMemberPayment(
+    'tok',
+    'g1',
+    { memberId: 'm1', amount: 1500, paymentMethod: 'UPI', paymentType: 'MEMBERSHIP_FEE', paidAt: '2026-12-07' },
+    { idempotencyKey: 'idem-mpay-001' },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(rec.payment.paymentId, 'mp1');
+  assert.equal(calls[4].init.headers['Idempotency-Key'], 'idem-mpay-001');
+
+  const ledger = await listMemberPayments('tok', 'g1', { memberId: 'm1' }, { config: baseConfig, fetchImpl });
+  assert.equal(ledger.summary.collectedTotal, 1500);
+
+  const voided = await voidMemberPayment(
+    'tok',
+    'g1',
+    'mp1',
+    { reason: 'Test void', idempotencyKey: 'idem-void-001' },
+    { config: baseConfig, fetchImpl }
+  );
+  assert.equal(voided.payment.status, 'VOIDED');
+  assert.equal(calls[6].init.headers['Idempotency-Key'], 'idem-void-001');
 });

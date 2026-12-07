@@ -19,6 +19,7 @@ import {
   WalletIcon,
 } from '../components/Icons.jsx';
 import { FitnixMark, GlowCard } from '../components/ui.jsx';
+import SubscriptionPlansGrid from '../components/SubscriptionPlansGrid.jsx';
 
 function clamp01(value) {
   return Math.min(1, Math.max(0, value));
@@ -447,6 +448,9 @@ export default function HomePage({ onNavigate }) {
               <a href="#services" className="transition-colors hover:text-white">
                 Services
               </a>
+              <a href="#pricing" className="transition-colors hover:text-white">
+                Pricing
+              </a>
               <a href="#who-its-for" className="transition-colors hover:text-white">
                 Who It&apos;s For
               </a>
@@ -495,6 +499,7 @@ export default function HomePage({ onNavigate }) {
               {[
                 { href: '#showcase', label: 'Overview' },
                 { href: '#services', label: 'Services' },
+                { href: '#pricing', label: 'Pricing' },
                 { href: '#who-its-for', label: "Who It's For" },
               ].map((link) => (
                 <a
@@ -700,6 +705,32 @@ export default function HomePage({ onNavigate }) {
               />
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* PRICING: Transparent Rs. 499 Basic + Coming Soon Premium (no price displayed) */}
+      <section id="pricing" className="border-t border-white/10 bg-[#050507] px-4 py-14 sm:px-5 sm:py-20">
+        <div className="mx-auto max-w-5xl space-y-8">
+          <Reveal>
+            <div className="max-w-2xl">
+              <span className="inline-flex rounded-full border border-[#F25E18]/40 bg-[#F25E18]/15 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-[#FFB380]">
+                Pricing
+              </span>
+              <h2 className="mt-4 text-2xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+                Simple plans, built to scale cleanly
+              </h2>
+              <p className="mt-2.5 text-sm text-zinc-400 sm:text-lg">
+                Start running every core gym workflow today on Basic, with WhatsApp automation arriving soon in Premium.
+              </p>
+            </div>
+          </Reveal>
+
+          <Reveal delayMs={90}>
+            <SubscriptionPlansGrid
+              mode="marketing"
+              onSelectBasic={() => onNavigate('register')}
+            />
+          </Reveal>
         </div>
       </section>
 
