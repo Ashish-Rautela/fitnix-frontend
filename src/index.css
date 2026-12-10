@@ -3,11 +3,11 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --fitnix-void: #050507;
-    --fitnix-surface: #111116;
-    --fitnix-amber: #f25e18;
-    --fitnix-amber-deep: #d9420d;
-    --fitnix-sand: #d9c7b6;
+    --deadlift-void: #050507;
+    --deadlift-surface: #111116;
+    --deadlift-amber: #f25e18;
+    --deadlift-amber-deep: #d9420d;
+    --deadlift-sand: #d9c7b6;
   }
 }
 
@@ -85,7 +85,7 @@
   display: none;
 }
 
-@keyframes fitnix-card-enter {
+@keyframes deadlift-card-enter {
   from {
     opacity: 0;
     transform: translate3d(12px, 0, 0);
@@ -97,7 +97,7 @@
 }
 
 .animate-card-enter {
-  animation: fitnix-card-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: deadlift-card-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

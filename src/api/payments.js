@@ -1,10 +1,80 @@
-import { apiRequest, AuthError } from './auth.js';
+import { apiRequest, AuthError, getDefaultStorage } from './auth.js';
 import {
   assertAuth,
   assertAuthAndGym,
   trimStr,
   validateIsoDateInput,
 } from './validators.js';
+
+export const BILLING_CACHE_STORAGE_KEY = 'deadlift.billing.status.v1';
+export const BILLING_CACHE_TTL_MS = 3 * 60 * 60 * 1000;
+
+function isCachedPeriodExpired(data, nowMs) {
+  const sub = data?.subscription;
+  if (!sub?.hasActiveAccess || !sub?.currentPeriodEnd) return false;
+  const endMs = Date.parse(sub.currentPeriodEnd);
+  return Number.isFinite(endMs) && endMs <= nowMs;
+}
+
+export function loadStoredBillingStatus(
+  gymId,
+  { ttlMs = BILLING_CACHE_TTL_MS, nowMs = Date.now(), storage = getDefaultStorage() } = {}
+) {
+  const cleanGymId = trimStr(gymId);
+  if (!cleanGymId || !storage) return null;
+  try {
+    const raw = storage.getItem(BILLING_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw);
+    const entry = map?.[cleanGymId];
+    if (!entry?.data || !Number.isFinite(entry.fetchedAt)) return null;
+    if (isCachedPeriodExpired(entry.data, nowMs)) {
+      return null;
+    }
+    const ageMs = nowMs - entry.fetchedAt;
+    return {
+      data: entry.data,
+      fetchedAt: entry.fetchedAt,
+      isFresh: ageMs >= 0 && ageMs < ttlMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredBillingStatus(
+  gymId,
+  data,
+  { nowMs = Date.now(), storage = getDefaultStorage() } = {}
+) {
+  if (!storage) return;
+  try {
+    const cleanGymId = trimStr(gymId);
+    if (!cleanGymId) {
+      if (!data) storage.removeItem(BILLING_CACHE_STORAGE_KEY);
+      return;
+    }
+    let map = {};
+    try {
+      const existing = storage.getItem(BILLING_CACHE_STORAGE_KEY);
+      if (existing) map = JSON.parse(existing) || {};
+    } catch {
+      map = {};
+    }
+    if (!data) {
+      delete map[cleanGymId];
+    } else {
+      map[cleanGymId] = { data, fetchedAt: nowMs };
+    }
+    if (Object.keys(map).length === 0) {
+      storage.removeItem(BILLING_CACHE_STORAGE_KEY);
+    } else {
+      storage.setItem(BILLING_CACHE_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage quota or private mode failures.
+  }
+}
 
 export const PAYMENT_METHODS = ['UPI', 'CASH', 'CARD', 'BANK_TRANSFER', 'RAZORPAY', 'OTHER'];
 export const PAYMENT_TYPES = [
@@ -133,12 +203,22 @@ export function loadRazorpayCheckoutScript() {
   return razorpayScriptPromise;
 }
 
-function paymentRequest(path, options = {}) {
-  return apiRequest(path, {
-    networkErrorMessage:
-      'Unable to reach the payment service (network or CORS error). Ensure paymentservice is deployed and check VITE_API_BASE_URL.',
-    ...options,
-  });
+async function paymentRequest(path, options = {}) {
+  try {
+    return await apiRequest(path, {
+      networkErrorMessage:
+        'Unable to reach the payment service. Check your internet connection and try again.',
+      ...options,
+    });
+  } catch (err) {
+    if (err?.code === 'PAYMENT_GATEWAY_NOT_CONFIGURED') {
+      throw new AuthError(
+        'Online payments are temporarily unavailable. Please try again later or contact support.',
+        { status: err.status || 503, code: err.code }
+      );
+    }
+    throw err;
+  }
 }
 
 export async function getPublicPlans(options = {}) {
@@ -169,7 +249,7 @@ export async function createSaasCheckout(
   const normalizedPlan = trimStr(planCode).toUpperCase();
   if (normalizedPlan === 'PREMIUM') {
     throw new AuthError(
-      'Fitnix Premium (WhatsApp & mobile automation) is coming soon and cannot be purchased yet.',
+      'Deadlift Premium (WhatsApp & mobile automation) is coming soon and cannot be purchased yet.',
       { code: 'PLAN_COMING_SOON' }
     );
   }

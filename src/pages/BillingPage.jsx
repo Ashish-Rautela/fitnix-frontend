@@ -59,22 +59,11 @@ function emptyFeeForm(defaultCurrency = 'INR') {
   };
 }
 
-const PAGE_LABELS = {
-  dashboard: 'Business Dashboard',
-  members: 'Members & Plans',
-  attendance: 'Attendance & QR',
-  leads: 'Leads CRM',
-  staff: 'Staff Directory',
-};
-
 export default function BillingPage({
   idToken,
   activeGym,
   billingOverview = null,
-  paywallMode = false,
-  blockedPage = '',
   onBillingUpdated,
-  onOpenAccount,
   onSessionExpired,
 }) {
   const gymId = activeGym?.gymId;
@@ -227,8 +216,8 @@ export default function BillingPage({
 
       const rzpOptions = {
         key: checkout.keyId,
-        name: 'Fitnix',
-        description: checkout.description || 'Fitnix Basic Plan (₹499/month)',
+        name: 'Deadlift',
+        description: checkout.description || `Deadlift Basic Plan (${formatInr(basicPriceInr)}/month)`,
         ...(checkout.mode === 'SUBSCRIPTION'
           ? { subscription_id: checkout.razorpaySubscriptionId }
           : {
@@ -249,7 +238,7 @@ export default function BillingPage({
           setPaying(false);
           setVerifying(true);
           setError('');
-          setNotice('Verifying payment signature with Razorpay...');
+          setNotice('Confirming your payment with Razorpay...');
           try {
             const verifyKey = `verify-${rpResponse?.razorpay_payment_id || createIdempotencyKey('ver')}`;
             await verifySaasPayment(
@@ -266,7 +255,9 @@ export default function BillingPage({
             );
             checkoutKeyRef.current = createIdempotencyKey('chk');
             await refreshOverview();
-            setNotice('Payment verified! Fitnix Basic (₹499/mo) is now active and your workspace is unlocked.');
+            setNotice(
+              `Payment verified! Deadlift Basic (${formatInr(basicPriceInr)}/mo) is now active and your workspace is unlocked.`
+            );
           } catch (verifyErr) {
             if (verifyErr?.status === 401) {
               onSessionExpired();
@@ -412,130 +403,79 @@ export default function BillingPage({
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      {/* Header / Paywall Hero */}
-      {paywallMode && !hasActiveAccess ? (
-        <section className="relative overflow-hidden rounded-3xl border border-[#F25E18]/45 bg-[#140B07] p-6 sm:p-8">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-[#F25E18]/25 blur-3xl"
-          />
-          <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-[#F25E18]/45 bg-[#F25E18]/20 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#FFB380]">
-                  Subscription Required
-                </span>
-                {blockedPage && PAGE_LABELS[blockedPage] && (
-                  <span className="rounded-full border border-white/15 bg-white/5 px-3 py-0.5 text-[11px] text-zinc-300">
-                    Locked: {PAGE_LABELS[blockedPage]}
-                  </span>
-                )}
-              </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                Activate Fitnix Basic to unlock {activeGym?.gymName || 'your gym'}
-              </h1>
-              <p className="max-w-2xl text-sm text-zinc-300">
-                Dashboard analytics, member profiles, QR check-ins, CRM leads, and staff management require an active{' '}
-                <strong className="text-white">Basic ({formatInr(basicPriceInr)}/month)</strong> plan via Razorpay.
-              </p>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={refreshOverview}
-                disabled={loadingOverview || verifying}
-                className={secondaryBtnClass}
-              >
-                {loadingOverview ? 'Checking...' : 'Refresh status'}
-              </button>
-              {onOpenAccount && (
-                <button type="button" onClick={onOpenAccount} className={secondaryBtnClass}>
-                  Gym &amp; Account
-                </button>
-              )}
-            </div>
+      {/* Dedicated Billing & Payments Header */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/12 bg-[#111116] p-4 sm:px-6 sm:py-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-white">
+              Billing &amp; Payments
+            </h1>
+            <StatusBadge value={sub?.status || 'NONE'} />
           </div>
-        </section>
-      ) : (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/12 bg-[#111116] p-4 sm:px-6 sm:py-5">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-semibold tracking-tight text-white">
-                Billing &amp; Payments
-              </h1>
-              <StatusBadge value={sub?.status || 'NONE'} />
-            </div>
-            <p className="mt-1 text-xs text-zinc-400">
-              {activeGym?.gymName}
-              {sub?.hasActiveAccess && sub?.currentPeriodEnd
-                ? ` · Basic active through ${formatDateLabel(sub.currentPeriodEnd)}`
-                : ` · Activate Basic (${formatInr(basicPriceInr)}/mo) to unlock all workspace tools`}
-            </p>
-          </div>
+          <p className="mt-1 text-xs text-zinc-400">
+            {activeGym?.gymName}
+            {sub?.hasActiveAccess && sub?.currentPeriodEnd
+              ? ` · Basic active through ${formatDateLabel(sub.currentPeriodEnd)}`
+              : ` · Purchase Basic (${formatInr(basicPriceInr)}/mo) to unlock Dashboard, Members, Attendance, and Staff`}
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {sub?.hasActiveAccess && sub?.autoRenew && canManageBilling && (
-              <>
-                {confirmCancel ? (
-                  <div className="flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1">
-                    <span className="text-xs text-amber-200">Cancel auto-renew?</span>
-                    <button
-                      type="button"
-                      disabled={cancelling}
-                      onClick={handleCancelRenewal}
-                      className="text-xs font-semibold text-white underline"
-                    >
-                      {cancelling ? 'Cancelling...' : 'Confirm'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmCancel(false)}
-                      className="text-xs text-zinc-300 hover:text-white"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {sub?.hasActiveAccess && sub?.autoRenew && canManageBilling && (
+            <>
+              {confirmCancel ? (
+                <div className="flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1">
+                  <span className="text-xs text-amber-200">Cancel auto-renew?</span>
                   <button
                     type="button"
-                    onClick={() => setConfirmCancel(true)}
-                    className={secondaryBtnClass}
+                    disabled={cancelling}
+                    onClick={handleCancelRenewal}
+                    className="text-xs font-semibold text-white underline"
                   >
-                    Cancel renewal
+                    {cancelling ? 'Cancelling...' : 'Confirm'}
                   </button>
-                )}
-              </>
-            )}
-            <button
-              type="button"
-              onClick={refreshOverview}
-              disabled={loadingOverview || verifying}
-              className={secondaryBtnClass}
-            >
-              {loadingOverview ? 'Refreshing...' : 'Refresh status'}
-            </button>
-          </div>
-        </section>
-      )}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancel(false)}
+                    className="text-xs text-zinc-300 hover:text-white"
+                  >
+                    Keep
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmCancel(true)}
+                  className={secondaryBtnClass}
+                >
+                  Cancel renewal
+                </button>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={refreshOverview}
+            disabled={loadingOverview || verifying}
+            className={secondaryBtnClass}
+          >
+            {loadingOverview ? 'Refreshing...' : 'Refresh status'}
+          </button>
+        </div>
+      </section>
 
       <Alert type="success">{notice}</Alert>
       <Alert type="error">{error}</Alert>
 
       {verifying && (
         <div className="rounded-2xl border border-[#F25E18]/40 bg-[#F25E18]/10 px-4 py-3 text-sm text-[#FFB380]">
-          Verifying cryptographic signature and locking subscription transaction cleanly...
+          Confirming your payment and activating your subscription...
         </div>
       )}
 
       {overview && !overview.gatewayConfigured && (
         <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Razorpay API keys are not configured on the backend yet. Add{' '}
-          <code className="text-white">RAZORPAY_KEY_ID</code>,{' '}
-          <code className="text-white">RAZORPAY_KEY_SECRET</code> (and optional{' '}
-          <code className="text-white">RAZORPAY_BASIC_PLAN_ID</code> /{' '}
-          <code className="text-white">RAZORPAY_WEBHOOK_SECRET</code>) to GitHub Actions secrets and redeploy{' '}
-          <code className="text-white">paymentservice</code>.
+          Online payments are temporarily unavailable. Please try again shortly or contact Deadlift support.
         </div>
       )}
 
@@ -543,14 +483,14 @@ export default function BillingPage({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-white">Fitnix Platform Plans</h2>
+            <h2 className="text-base font-semibold text-white">Deadlift Platform Plans</h2>
             <p className="text-xs text-zinc-400">
               Start on Basic at {formatInr(basicPriceInr)}/month. WhatsApp &amp; automation tools launch soon in Premium.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-300">
             <ShieldIcon className="h-3.5 w-3.5 text-[#FF8A4C]" />
-            Razorpay Secured · ACID &amp; Idempotent
+            Razorpay Secured Payments
           </span>
         </div>
 
@@ -571,7 +511,7 @@ export default function BillingPage({
           <div>
             <h2 className="text-base font-semibold text-white">Platform Subscription Invoices</h2>
             <p className="text-xs text-zinc-400">
-              Immutable Razorpay payment receipts for {activeGym?.gymName}
+              Payment receipts for {activeGym?.gymName}
             </p>
           </div>
           <ReceiptIcon className="h-5 w-5 text-[#FF8A4C]" />
@@ -600,9 +540,8 @@ export default function BillingPage({
                       </span>
                     )}
                   </div>
-                  <p className="break-all text-xs text-zinc-400">
-                    {item.receiptNumber ? `${item.receiptNumber} · ` : ''}
-                    {item.paymentId}
+                  <p className="text-xs text-zinc-400">
+                    {item.receiptNumber || 'Subscription receipt'}
                     {item.periodStart && item.periodEnd
                       ? ` · ${formatDateLabel(item.periodStart)} – ${formatDateLabel(item.periodEnd)}`
                       : ''}
@@ -627,7 +566,7 @@ export default function BillingPage({
             <div>
               <h2 className="text-lg font-semibold text-white">Member Fee Collection Ledger</h2>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Record UPI, Cash, Card, or Razorpay membership fee payments with idempotent audit logs.
+                Record UPI, Cash, Card, or Razorpay membership fee payments.
               </p>
             </div>
             {canWriteFee && (
@@ -691,12 +630,12 @@ export default function BillingPage({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                    Audit Integrity
+                    Voided Entries
                   </p>
                   <p className="mt-2 text-2xl font-semibold text-white">
                     {feeSummary?.voidedCount ?? 0} Voided
                   </p>
-                  <p className="mt-1 text-xs text-zinc-300">Immutable ledger trail</p>
+                  <p className="mt-1 text-xs text-zinc-300">Cancelled payment records</p>
                 </div>
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06]">
                   <CreditCardIcon className="h-4 w-4 text-[#FF996B]" />

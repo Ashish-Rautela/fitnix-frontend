@@ -1,8 +1,8 @@
-const PKCE_STORAGE_KEY = 'fitnix_oauth_pkce';
-export const SESSION_STORAGE_KEY = 'fitnix.auth.session.v1';
-export const ACTIVE_PAGE_STORAGE_KEY = 'fitnix.auth.active_page.v1';
+const PKCE_STORAGE_KEY = 'deadlift_oauth_pkce';
+export const SESSION_STORAGE_KEY = 'deadlift.auth.session.v1';
+export const ACTIVE_PAGE_STORAGE_KEY = 'deadlift.auth.active_page.v1';
 
-function getDefaultStorage() {
+export function getDefaultStorage() {
   if (typeof window === 'undefined') return null;
   try {
     return window.localStorage;
@@ -129,7 +129,7 @@ function getApiBaseUrl(config = readEnvConfig()) {
   const baseUrl = normalizeBaseUrl(config.apiBaseUrl);
   if (!baseUrl) {
     throw new AuthError(
-      'Missing VITE_API_BASE_URL. Copy .env.example to .env and set your AuthApiUrl.',
+      'Service is temporarily unavailable. Please try again later.',
       { code: 'CONFIG_ERROR' }
     );
   }
@@ -163,7 +163,7 @@ export async function apiRequest(
     headers: extraHeaders = {},
     config,
     fetchImpl = fetch,
-    networkErrorMessage = 'Unable to reach the auth service. Check your connection and VITE_API_BASE_URL.',
+    networkErrorMessage = 'Unable to connect. Please check your internet connection and try again.',
   } = {}
 ) {
   const baseUrl = getApiBaseUrl(config);
@@ -192,10 +192,10 @@ export async function apiRequest(
   if (!res.ok || payload?.success === false) {
     if (res.status === 402 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(
-        new CustomEvent('fitnix:subscription-required', {
+        new CustomEvent('deadlift:subscription-required', {
           detail: {
             code: payload?.code || 'SUBSCRIPTION_REQUIRED',
-            message: payload?.message || 'Active Fitnix Basic subscription required.',
+            message: payload?.message || 'Active Deadlift Basic subscription required.',
           },
         })
       );
@@ -411,13 +411,13 @@ export async function buildGoogleAuthorizeUrl({
   const { domain, clientId, redirectUri } = getCognitoOAuthConfig(config);
   if (!domain || !clientId) {
     throw new AuthError(
-      'Google sign-in is not configured. Set VITE_COGNITO_CLIENT_ID and VITE_COGNITO_DOMAIN in .env.',
+      'Google sign-in is currently unavailable. Please sign in with email and password.',
       { code: 'CONFIG_ERROR' }
     );
   }
   if (!isValidDomainUrl(domain)) {
     throw new AuthError(
-      'VITE_COGNITO_DOMAIN must be your CognitoHostedUiBaseUrl (https://<prefix>.auth.<region>.amazoncognito.com), not UserPoolId.',
+      'Google sign-in is temporarily misconfigured. Please contact support.',
       { code: 'CONFIG_ERROR' }
     );
   }
@@ -488,7 +488,7 @@ export async function completeGoogleLogin({
 
   const { domain, clientId, redirectUri } = getCognitoOAuthConfig(config);
   if (!domain || !clientId) {
-    throw new AuthError('Google sign-in is not configured in .env.', { code: 'CONFIG_ERROR' });
+    throw new AuthError('Google sign-in is currently unavailable.', { code: 'CONFIG_ERROR' });
   }
 
   const body = new URLSearchParams({
@@ -507,7 +507,7 @@ export async function completeGoogleLogin({
       body: body.toString(),
     });
   } catch {
-    throw new AuthError('Unable to complete Google sign-in with Cognito.', {
+    throw new AuthError('Unable to complete Google sign-in. Please try again.', {
       code: 'NETWORK_ERROR',
     });
   }

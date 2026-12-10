@@ -18,8 +18,8 @@ import {
 import { formatMoney } from '../components/PlansSection.jsx';
 import {
   Alert,
+  DeadliftMark,
   Field,
-  FitnixMark,
   GlowCard,
   inputClass,
   PageCard,
@@ -29,7 +29,7 @@ import {
   StatusBadge,
 } from '../components/ui.jsx';
 
-const PORTAL_STORAGE_KEY = 'fitnix.member_portal.v1';
+const PORTAL_STORAGE_KEY = 'deadlift.member_portal.v1';
 
 function loadStoredMemberSession() {
   try {
@@ -443,7 +443,7 @@ export default function MemberPortalPage({
         subtitle={
           forced
             ? 'For your security, replace the gym default password before continuing.'
-            : 'Update the password used for your Fitnix member account.'
+            : 'Update the password used for your Deadlift member account.'
         }
         maxWidth="max-w-md"
         headerRight={
@@ -527,14 +527,14 @@ export default function MemberPortalPage({
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#050507]/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
-            <FitnixMark />
+            <DeadliftMark alt="Deadlift" className="h-6 w-auto" />
             <span className="hidden h-4 w-px bg-white/15 sm:inline-block" />
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-white">
                 {member.fullName || 'Member Portal'}
               </p>
               <p className="truncate text-[11px] text-zinc-400">
-                {gym?.gymName || 'Fitnix Gym'}
+                {gym?.gymName || 'Deadlift Gym'}
               </p>
             </div>
           </div>

@@ -25,7 +25,7 @@ export async function getDashboardAnalytics(idToken, gymId, { days = 30 } = {}, 
       method: 'GET',
       token: idToken,
       networkErrorMessage:
-        'Unable to reach the analytics service (network or CORS error). Ensure the backend analyticsservice is deployed and check VITE_API_BASE_URL.',
+        'Unable to load dashboard analytics. Check your internet connection and try again.',
       ...options,
     }
   );

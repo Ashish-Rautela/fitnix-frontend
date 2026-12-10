@@ -343,9 +343,7 @@ export default function StaffPage({
                 <StatusBadge value={panel.member.status} />
                 <StatusBadge value={panel.member.inviteStatus} />
               </div>
-              <p className="mt-1 text-xs text-zinc-400">
-                Role: {panel.member.role} · ID: {panel.member.staffId}
-              </p>
+              <p className="mt-1 text-xs text-zinc-400">Role: {panel.member.role}</p>
             </div>
             <button
               type="button"
@@ -383,8 +381,8 @@ export default function StaffPage({
                     : 'Hidden (Admin/Owner only)'}
               </p>
               <p className="text-zinc-200">
-                <span className="text-zinc-400">Linked user:</span>{' '}
-                {panel.member.linkedUserId || 'Not linked'}
+                <span className="text-zinc-400">Workspace access:</span>{' '}
+                {panel.member.linkedUserId ? 'Active account' : 'Not linked'}
               </p>
             </div>
           </div>

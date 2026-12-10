@@ -1,4 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import deadliftLogo from '../assets/deadlift-logo.png';
+import {
+  CreditCardIcon,
+  LayoutGridIcon,
+  LockIcon,
+  LogOutIcon,
+  MenuIcon,
+  QrCodeIcon,
+  SettingsIcon,
+  UserCheckIcon,
+  UsersIcon,
+  XIcon,
+} from './Icons.jsx';
 
 export const inputClass =
   'mt-1 block w-full min-w-0 rounded-lg border border-white/15 bg-[#16161C] px-3 py-2 text-base text-white placeholder:text-zinc-500 focus:border-[#F25E18] focus:outline-none sm:text-sm';
@@ -34,18 +47,14 @@ const BADGE_STYLES = {
   NONE: 'bg-white/10 text-zinc-400 border-white/15',
 };
 
-export function FitnixMark({ className = 'h-5 w-5' }) {
+export function DeadliftMark({ className = 'h-6 w-auto', alt = '' }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" className={className}>
-      <path
-        d="M5 17.5C6.5 9.5 13 5 21.5 5.5C16.5 8 13 11.5 11.5 17.5H5Z"
-        fill="currentColor"
-      />
-      <path
-        d="M8.5 22.5C11 16 15.5 13 23 13.5C19.5 15.5 16.5 18 15 22.5H8.5Z"
-        fill="#F25E18"
-      />
-    </svg>
+    <img
+      src={deadliftLogo}
+      alt={alt}
+      aria-hidden={alt ? undefined : true}
+      className={`block shrink-0 select-none object-contain ${className}`}
+    />
   );
 }
 
@@ -133,8 +142,8 @@ export function PageCard({ title, subtitle, maxWidth = 'max-w-sm', headerRight, 
         <div className="mb-6 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-zinc-400">
-              <FitnixMark className="h-4 w-4 shrink-0 text-white" />
-              <span>Fitnix</span>
+              <DeadliftMark className="h-5 w-auto" />
+              <span>Deadlift</span>
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-white">{title}</h1>
             {subtitle && <p className="mt-1 break-words text-sm text-zinc-400">{subtitle}</p>}
@@ -147,78 +156,194 @@ export function PageCard({ title, subtitle, maxWidth = 'max-w-sm', headerRight, 
   );
 }
 
-const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'members', label: 'Members' },
-  { id: 'attendance', label: 'Attendance' },
-  { id: 'leads', label: 'Leads' },
-  { id: 'staff', label: 'Staff' },
-  { id: 'billing', label: 'Billing & Payments' },
-  { id: 'account', label: 'Gym & Account' },
+const PRIMARY_NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', Icon: LayoutGridIcon },
+  { id: 'members', label: 'Members', Icon: UsersIcon },
+  { id: 'attendance', label: 'Attendance', Icon: QrCodeIcon },
+  { id: 'staff', label: 'Staff', Icon: UserCheckIcon },
+  { id: 'billing', label: 'Billing & Payments', Icon: CreditCardIcon },
 ];
 
-export function AppShell({ activePage, onNavigate, activeGym, userLabel, onSignOut, children }) {
-  function renderNavLinks(className = '') {
+const ACCOUNT_NAV_ITEM = { id: 'account', label: 'Gym & Account', Icon: SettingsIcon };
+
+const ALL_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ACCOUNT_NAV_ITEM];
+
+export function AppShell({
+  activePage,
+  onNavigate,
+  activeGym,
+  userLabel,
+  lockedPages = null,
+  onSignOut,
+  children,
+}) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileNavOpen || typeof window === 'undefined') return undefined;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileNavOpen]);
+
+  function handleSelectPage(pageId) {
+    setMobileNavOpen(false);
+    onNavigate(pageId);
+  }
+
+  function renderNavItem(item) {
+    const isActive = activePage === item.id;
+    const isLocked = Boolean(lockedPages?.has(item.id));
+    const ItemIcon = item.Icon;
     return (
-      <nav aria-label="Primary" className={`flex items-center gap-1 ${className}`}>
-        {NAV_ITEMS.map((item) => {
-          const isActive = activePage === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                isActive
-                  ? 'bg-[#F25E18] text-white'
-                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleSelectPage(item.id)}
+        className={`inline-flex w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+          isActive
+            ? 'bg-[#F25E18] text-white shadow-[0_8px_20px_-8px_rgba(242,94,24,0.65)]'
+            : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+        }`}
+      >
+        {ItemIcon && <ItemIcon className="h-4 w-4 shrink-0 opacity-90" />}
+        <span className="truncate">{item.label}</span>
+        {isLocked && <LockIcon className="ml-auto h-3.5 w-3.5 shrink-0 opacity-75" />}
+      </button>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[#050507] text-white overflow-x-clip">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0B0F]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-6xl px-3.5 py-3 sm:px-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-              <div className="flex min-w-0 items-center gap-2">
-                <FitnixMark className="h-5 w-5 shrink-0 text-white" />
-                <span className="text-sm font-semibold tracking-wider uppercase text-white">
-                  Fitnix
-                </span>
-                {activeGym && (
-                  <span className="max-w-[9.5rem] truncate rounded-full border border-white/12 bg-white/5 px-2.5 py-0.5 text-xs text-zinc-300 sm:max-w-[12rem]">
-                    {activeGym.gymName} · {activeGym.role}
-                  </span>
-                )}
-              </div>
-              {renderNavLinks('hidden lg:flex')}
-            </div>
+  function renderSidebarContent({ showCloseButton = false } = {}) {
+    return (
+      <>
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <DeadliftMark className="h-6 w-auto" />
+            <span className="text-base font-bold tracking-wider uppercase text-white">Deadlift</span>
+          </div>
+          {showCloseButton && (
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label="Close navigation menu"
+              className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <XIcon className="h-5 w-5" />
+            </button>
+          )}
+        </div>
 
-            <div className="flex shrink-0 items-center gap-3">
-              {userLabel && (
-                <span className="hidden max-w-[11rem] truncate text-xs text-zinc-400 xl:inline">
-                  {userLabel}
-                </span>
-              )}
-              <button type="button" onClick={onSignOut} className={secondaryBtnClass}>
-                Sign out
-              </button>
-            </div>
+        <div className="flex-1 overflow-y-auto px-3 py-4 no-scrollbar">
+          <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              {activeGym?.gymName || 'Workspace'}
+            </span>
+            {activeGym?.role && (
+              <span className="shrink-0 rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-400">
+                {activeGym.role}
+              </span>
+            )}
           </div>
 
-          {renderNavLinks('mt-2.5 border-t border-white/10 pt-2.5 lg:hidden overflow-x-auto no-scrollbar')}
+          <nav aria-label="Workspace navigation" className="flex flex-col gap-1">
+            {PRIMARY_NAV_ITEMS.map((item) => renderNavItem(item))}
+          </nav>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-6xl px-3.5 py-5 sm:px-4 sm:py-6">{children}</main>
+        <div className="border-t border-white/10 p-3 space-y-1">
+          {showCloseButton && userLabel && (
+            <p className="truncate px-3 pb-1.5 text-[11px] text-zinc-500">{userLabel}</p>
+          )}
+          {renderNavItem(ACCOUNT_NAV_ITEM)}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileNavOpen(false);
+              onSignOut();
+            }}
+            className="inline-flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+          >
+            <LogOutIcon className="h-4 w-4 shrink-0 opacity-90" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const activeNavLabel = ALL_NAV_ITEMS.find((item) => item.id === activePage)?.label || 'Deadlift';
+
+  return (
+    <div className="min-h-screen bg-[#050507] text-white lg:flex">
+      {/* Desktop Left Sidebar */}
+      <aside
+        aria-label="Workspace menu"
+        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col border-r border-white/10 bg-[#0B0B0F]"
+      >
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Left Slide-Over Drawer */}
+      <div
+        className={`fixed inset-0 z-40 lg:hidden transition-opacity duration-200 ${
+          mobileNavOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+        aria-hidden={!mobileNavOpen}
+      >
+        <div
+          onClick={() => setMobileNavOpen(false)}
+          className="fixed inset-0 bg-black/70 backdrop-blur-[2px]"
+        />
+        <aside
+          id="mobile-workspace-drawer"
+          aria-label="Mobile workspace menu"
+          className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[82vw] flex-col border-r border-white/10 bg-[#0B0B0F] shadow-2xl transition-transform duration-200 ease-out ${
+            mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {renderSidebarContent({ showCloseButton: true })}
+        </aside>
+      </div>
+
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
+        {/* Desktop slim context bar */}
+        {userLabel && (
+          <header className="hidden lg:flex items-center justify-end border-b border-white/10 bg-[#0B0B0F]/70 backdrop-blur-md px-6 py-2.5">
+            <span className="truncate max-w-[20rem] text-xs text-zinc-400">{userLabel}</span>
+          </header>
+        )}
+
+        {/* Mobile / Tablet slim sticky header with Left Menu trigger */}
+        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0B0F]/95 backdrop-blur-md lg:hidden">
+          <div className="flex items-center justify-between gap-3 px-3.5 py-3 sm:px-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Open navigation menu"
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-workspace-drawer"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <MenuIcon className="h-5 w-5" />
+              </button>
+              <DeadliftMark className="h-5 w-auto" />
+              <span className="shrink-0 text-sm font-semibold tracking-wider uppercase text-white">
+                Deadlift
+              </span>
+            </div>
+
+            <span className="truncate text-xs font-medium text-zinc-400">{activeNavLabel}</span>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-6">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

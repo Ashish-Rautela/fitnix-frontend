@@ -4,7 +4,7 @@ import { assertAuthAndGym, trimStr, validateIsoDateInput } from './validators.js
 function attendanceRequest(path, options = {}) {
   return apiRequest(path, {
     networkErrorMessage:
-      'Unable to reach the attendance service (network or CORS error). Ensure the backend attendanceservice is deployed and check VITE_API_BASE_URL.',
+      'Unable to connect to attendance tracking. Check your internet connection and try again.',
     ...options,
   });
 }

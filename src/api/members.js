@@ -13,7 +13,7 @@ export const GENDERS = ['MALE', 'FEMALE', 'OTHER'];
 function membersRequest(path, options = {}) {
   return apiRequest(path, {
     networkErrorMessage:
-      'Unable to reach the members service (network or CORS error). Ensure the backend memberservice is deployed and check VITE_API_BASE_URL.',
+      'Unable to connect to member records. Check your internet connection and try again.',
     ...options,
   });
 }

@@ -64,6 +64,13 @@ function memberToForm(member) {
   };
 }
 
+function formatReadableDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function formatPlanOption(plan) {
   return `${plan.name} (${formatMoney(plan.price, plan.currency)} / ${plan.durationDays}d)`;
 }
@@ -227,11 +234,8 @@ export default function MembersPage({
 
   if (!gymId && !sampleMode) {
     return (
-      <div className="rounded-2xl border border-white/12 bg-[#111116] p-6 space-y-3">
-        <Alert type="error">No active gym selected. Select or create a gym in Account.</Alert>
-        <button type="button" onClick={() => toggleSampleMode(true)} className={secondaryBtnClass}>
-          Preview sample members
-        </button>
+      <div className="rounded-2xl border border-white/12 bg-[#111116] p-6">
+        <Alert type="error">No active gym selected. Select or create a gym in Gym &amp; Account.</Alert>
       </div>
     );
   }
@@ -724,28 +728,13 @@ export default function MembersPage({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#111116] p-4 sm:px-5 sm:py-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-white">Members &amp; Plans</h1>
-            {sampleMode && (
-              <span className="rounded-full border border-[#F25E18]/40 bg-[#F25E18]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#FFB380]">
-                Sample Data
-              </span>
-            )}
-          </div>
+          <h1 className="text-xl font-semibold tracking-tight text-white">Members &amp; Plans</h1>
           <p className="text-xs text-zinc-400">
-            {activeGym?.gymName || 'Gym Workspace'} · Role: {role || 'OWNER'}
+            {activeGym?.gymName || 'Gym Workspace'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => toggleSampleMode(!sampleMode)}
-            className={secondaryBtnClass}
-          >
-            {sampleMode ? 'Use live API' : 'Preview sample data'}
-          </button>
-
           <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#16161C] p-1">
             <button
               type="button"
@@ -839,22 +828,7 @@ export default function MembersPage({
           </div>
 
           <Alert type="success">{notice}</Alert>
-          <Alert
-            type="error"
-            action={
-              !sampleMode && (
-                <button
-                  type="button"
-                  onClick={() => toggleSampleMode(true)}
-                  className="text-xs font-medium underline hover:text-white"
-                >
-                  Load sample preview data instead
-                </button>
-              )
-            }
-          >
-            {error}
-          </Alert>
+          <Alert type="error">{error}</Alert>
 
           {panel?.type === 'default-password' && canAdmin && !sampleMode && (
             <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
@@ -890,7 +864,9 @@ export default function MembersPage({
                       </span>
                     </p>
                     {defaultPwdSettings?.updatedAt && (
-                      <p className="text-zinc-500">Updated: {defaultPwdSettings.updatedAt}</p>
+                      <p className="text-zinc-500">
+                        Last updated: {formatReadableDate(defaultPwdSettings.updatedAt)}
+                      </p>
                     )}
                   </div>
 
@@ -949,8 +925,8 @@ export default function MembersPage({
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 break-all text-xs text-zinc-400">
-                    {panel.loadingDetail ? 'Refreshing details...' : `ID: ${panel.member.memberId}`}
+                  <p className="mt-1 text-xs text-zinc-400">
+                    {panel.loadingDetail ? 'Refreshing details...' : panel.member.phone || 'Member profile'}
                   </p>
                 </div>
 
@@ -1085,10 +1061,7 @@ export default function MembersPage({
                     {panel.member.allowMultipleCheckins ? 'Allowed' : 'Single daily scan'}
                   </p>
                   <p className="pt-2 text-xs text-zinc-500">
-                    Created: {panel.member.createdAt || '—'}
-                  </p>
-                  <p className="text-xs text-zinc-500">
-                    Updated: {panel.member.updatedAt || '—'}
+                    Added: {formatReadableDate(panel.member.createdAt)}
                   </p>
                 </div>
               </div>

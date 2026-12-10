@@ -689,7 +689,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
             <p className="text-xs font-semibold uppercase tracking-wider text-[#FFB380]">
               Permanent Gym QR Standee
             </p>
-            <h2 className="text-lg font-semibold text-white">{activeGym?.gymName || 'Fitnix Gym'}</h2>
+            <h2 className="text-lg font-semibold text-white">{activeGym?.gymName || 'Deadlift Gym'}</h2>
             {qrConfig?.configured && qrImageUrl ? (
               <div className="inline-block rounded-2xl bg-white p-4 shadow-xl">
                 <img
@@ -711,7 +711,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
             {qrImageUrl && (
               <a
                 href={qrImageUrl}
-                download={`${(activeGym?.gymName || 'fitnix-gym').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qr.png`}
+                download={`${(activeGym?.gymName || 'deadlift-gym').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qr.png`}
                 className={secondaryBtnClass}
               >
                 Download QR PNG
@@ -724,7 +724,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
               <div>
                 <h2 className="text-base font-semibold text-white">QR Check-In Configuration</h2>
                 <p className="text-xs text-zinc-400">
-                  Updated:{' '}
+                  Last rotated:{' '}
                   {qrConfig?.rotatedAt ? qrConfig.rotatedAt.slice(0, 10) : 'Not rotated yet'}
                 </p>
               </div>
@@ -738,7 +738,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
                   <p className="mt-1 break-all font-mono text-zinc-200">{fullCheckInUrl}</p>
                 </div>
                 <div>
-                  <p className="text-zinc-400">QR Code Secret</p>
+                  <p className="text-zinc-400">Check-In Code</p>
                   <p className="mt-1 break-all font-mono text-[#FFB380]">{qrConfig.qrCode}</p>
                 </div>
                 <button type="button" onClick={handleCopyQrLink} className={secondaryBtnClass}>

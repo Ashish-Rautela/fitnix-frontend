@@ -24,6 +24,16 @@ import {
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD'];
 
+const CHECKIN_MODE_LABELS = {
+  QR_AND_MANUAL: 'QR & Manual',
+  QR_ONLY: 'QR Only',
+  MANUAL_ONLY: 'Desk Only',
+};
+
+function formatCheckinMode(mode) {
+  return CHECKIN_MODE_LABELS[mode] || mode || '—';
+}
+
 function getBrowserTimezone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -424,7 +434,11 @@ export default function AccountPage({
                 Check-In Mode
               </p>
               <p className="mt-1.5 text-lg font-semibold text-white">
-                {gymSettings?.checkinMode || (loadingDetail ? 'Loading...' : '—')}
+                {gymSettings?.checkinMode
+                  ? formatCheckinMode(gymSettings.checkinMode)
+                  : loadingDetail
+                    ? 'Loading...'
+                    : '—'}
               </p>
               <p className="mt-0.5 text-xs text-zinc-300">
                 {gymSettings
@@ -461,7 +475,7 @@ export default function AccountPage({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                Fitnix Plan
+                Deadlift Plan
               </p>
               <p className="mt-1.5 text-lg font-semibold text-white">
                 {billingOverview?.subscription?.hasActiveAccess
@@ -752,8 +766,12 @@ export default function AccountPage({
                 <StatusBadge value={activeRole} />
                 <StatusBadge value={gymProfile.status} />
               </div>
-              <p className="mt-1 break-all text-xs text-zinc-400">
-                {loadingDetail ? 'Refreshing gym settings...' : `Gym ID: ${gymProfile.gymId}`}
+              <p className="mt-1 text-xs text-zinc-400">
+                {loadingDetail
+                  ? 'Refreshing gym settings...'
+                  : [gymProfile.location?.city, gymProfile.location?.state]
+                      .filter(Boolean)
+                      .join(', ') || 'Active gym workspace'}
               </p>
             </div>
             {canEditGym && (
@@ -928,7 +946,7 @@ export default function AccountPage({
                   >
                     {CHECKIN_MODES.map((m) => (
                       <option key={m} value={m}>
-                        {m}
+                        {formatCheckinMode(m)}
                       </option>
                     ))}
                   </select>
@@ -1058,7 +1076,7 @@ export default function AccountPage({
               <p className="font-semibold text-white">Operational Settings</p>
               <p className="text-zinc-200">
                 <span className="text-zinc-400">Check-in mode:</span>{' '}
-                {gymSettings?.checkinMode || '—'}
+                {formatCheckinMode(gymSettings?.checkinMode)}
               </p>
               <p className="text-zinc-200">
                 <span className="text-zinc-400">Timezone:</span> {gymSettings?.timezone || '—'}
@@ -1137,12 +1155,11 @@ export default function AccountPage({
           <p className="text-zinc-200 break-words">
             <span className="text-zinc-400">Email:</span> {user?.email || '—'}
           </p>
-          <p className="text-zinc-200">
-            <span className="text-zinc-400">Auth provider:</span> {user?.authProvider || '—'}
-          </p>
-          <p className="text-zinc-200 break-all">
-            <span className="text-zinc-400">User ID:</span> {user?.userId || '—'}
-          </p>
+          {activeRole && (
+            <p className="text-zinc-200">
+              <span className="text-zinc-400">Workspace role:</span> {activeRole}
+            </p>
+          )}
         </section>
       </div>
     </div>

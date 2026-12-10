@@ -4,7 +4,7 @@ import { assertAuth, trimStr, validateIsoDateInput, validatePhoneInput } from '.
 function memberPortalRequest(path, options = {}) {
   return apiRequest(path, {
     networkErrorMessage:
-      'Unable to reach the Fitnix member portal service. Check your connection and VITE_API_BASE_URL.',
+      'Unable to connect to Deadlift Member Portal. Check your internet connection and try again.',
     ...options,
   });
 }

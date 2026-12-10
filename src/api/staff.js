@@ -15,7 +15,7 @@ export const STAFF_EDIT_STATUSES = ['ACTIVE', 'INACTIVE', 'SUSPENDED'];
 function staffRequest(path, options = {}) {
   return apiRequest(path, {
     networkErrorMessage:
-      'Unable to reach the staff service (network or CORS error). Ensure the backend staffservice is deployed and check VITE_API_BASE_URL.',
+      'Unable to connect to staff management. Check your internet connection and try again.',
     ...options,
   });
 }

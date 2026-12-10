@@ -15,7 +15,7 @@ export const LEAD_SOURCES = ['WALK_IN', 'INSTAGRAM', 'GOOGLE', 'REFERRAL', 'WEBS
 function crmRequest(path, options = {}) {
   return apiRequest(path, {
     networkErrorMessage:
-      'Unable to reach the CRM leads service (network or CORS error). Ensure the backend crmservice is deployed and check VITE_API_BASE_URL.',
+      'Unable to connect right now. Check your internet connection and try again.',
     ...options,
   });
 }

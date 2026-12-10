@@ -53,7 +53,7 @@ export default function LoginPage({
 
   return (
     <PageCard
-      title="Fitnix"
+      title="Deadlift"
       subtitle="Sign in to your account"
       headerRight={
         <button

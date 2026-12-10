@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 function spaRouteFallbacks() {
   return {
-    name: 'fitnix-spa-route-fallbacks',
+    name: 'deadlift-spa-route-fallbacks',
     closeBundle() {
       const distDir = join(process.cwd(), 'dist');
       const indexFile = join(distDir, 'index.html');

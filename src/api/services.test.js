@@ -20,13 +20,16 @@ import {
   updateLead,
 } from './crm.js';
 import {
+  BILLING_CACHE_TTL_MS,
   cancelSaasSubscription,
   createSaasCheckout,
   getBillingOverview,
   getPublicPlans,
   listMemberPayments,
+  loadStoredBillingStatus,
   recordMemberPayment,
   SAAS_PLANS_FALLBACK,
+  saveStoredBillingStatus,
   verifySaasPayment,
   voidMemberPayment,
 } from './payments.js';
@@ -154,7 +157,7 @@ test('member portal & member password endpoints match backend contracts', async 
   const defCfg = await getDefaultMemberPasswordSettings('tok', 'g1', { config: baseConfig, fetchImpl });
   assert.equal(defCfg.gymName, 'Iron Forge');
 
-  const updDef = await updateDefaultMemberPasswordSettings('tok', 'g1', { defaultPassword: 'fitnix99' }, { config: baseConfig, fetchImpl });
+  const updDef = await updateDefaultMemberPasswordSettings('tok', 'g1', { defaultPassword: 'deadlift99' }, { config: baseConfig, fetchImpl });
   assert.equal(updDef.usingCustomDefault, true);
 });
 
@@ -162,7 +165,7 @@ test('gym, staff, and crm endpoints match backend routes and validation', async 
   const { calls, fetchImpl } = mockFetch([
     { status: 201, body: { success: true, data: { gym: { gymId: 'g2' }, settings: { checkinMode: 'QR_ONLY' } } } },
     { body: { success: true, data: { gym: { gymId: 'g2' }, settings: { currency: 'INR' }, role: 'OWNER' } } },
-    { body: { success: true, data: { gym: { gymId: 'g2', gymName: 'Fitnix Pro' } } } },
+    { body: { success: true, data: { gym: { gymId: 'g2', gymName: 'Deadlift Pro' } } } },
     { body: { success: true, data: { settings: { checkinMode: 'MANUAL_ONLY' } } } },
     { status: 201, body: { success: true, data: { staff: { staffId: 's1' }, invite: { status: 'PENDING' } } } },
     { body: { success: true, data: { staff: [{ staffId: 's1' }], count: 1 } } },
@@ -185,8 +188,8 @@ test('gym, staff, and crm endpoints match backend routes and validation', async 
   assert.equal(gCreated.gym.gymId, 'g2');
 
   await getGym('tok', 'g2', { config: baseConfig, fetchImpl });
-  await updateGym('tok', 'g2', { gymName: 'Fitnix Pro', phone: '' }, { config: baseConfig, fetchImpl });
-  assert.deepEqual(JSON.parse(calls[2].init.body), { gymName: 'Fitnix Pro', phone: null });
+  await updateGym('tok', 'g2', { gymName: 'Deadlift Pro', phone: '' }, { config: baseConfig, fetchImpl });
+  assert.deepEqual(JSON.parse(calls[2].init.body), { gymName: 'Deadlift Pro', phone: null });
 
   await updateGymSettings('tok', 'g2', { checkinMode: 'MANUAL_ONLY' }, { config: baseConfig, fetchImpl });
 
@@ -295,4 +298,68 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
   );
   assert.equal(voided.payment.status, 'VOIDED');
   assert.equal(calls[7].init.headers['Idempotency-Key'], 'idem-void-001');
+});
+
+test('payment client hides internal gateway secret configuration messages', async () => {
+  const { fetchImpl } = mockFetch([
+    {
+      status: 503,
+      ok: false,
+      body: {
+        success: false,
+        code: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
+        message: 'Razorpay credentials are not configured yet. Configure RAZORPAY_KEY_ID.',
+      },
+    },
+  ]);
+
+  await assert.rejects(
+    () => createSaasCheckout('tok', 'g1', { planCode: 'BASIC' }, { config: baseConfig, fetchImpl }),
+    (err) =>
+      err instanceof AuthError &&
+      err.code === 'PAYMENT_GATEWAY_NOT_CONFIGURED' &&
+      !err.message.includes('RAZORPAY_KEY')
+  );
+});
+
+test('billing status cache stores per-gym overview and respects 3h TTL and expiry', () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  const t0 = Date.parse('2026-12-10T10:00:00.000Z');
+  const activeOverview = {
+    subscription: {
+      hasActiveAccess: true,
+      currentPeriodEnd: '2026-12-20T10:00:00.000Z',
+    },
+  };
+
+  saveStoredBillingStatus('g1', activeOverview, { nowMs: t0, storage });
+
+  const fresh = loadStoredBillingStatus('g1', {
+    nowMs: t0 + 60 * 60 * 1000,
+    storage,
+  });
+  assert.equal(fresh.isFresh, true);
+  assert.equal(fresh.data.subscription.hasActiveAccess, true);
+
+  const stale = loadStoredBillingStatus('g1', {
+    nowMs: t0 + BILLING_CACHE_TTL_MS + 1000,
+    storage,
+  });
+  assert.equal(stale.isFresh, false);
+  assert.equal(stale.data.subscription.hasActiveAccess, true);
+
+  const pastPeriodEnd = loadStoredBillingStatus('g1', {
+    nowMs: Date.parse('2026-12-21T00:00:00.000Z'),
+    storage,
+  });
+  assert.equal(pastPeriodEnd, null);
+
+  saveStoredBillingStatus(null, null, { storage });
+  assert.equal(loadStoredBillingStatus('g1', { nowMs: t0, storage }), null);
 });

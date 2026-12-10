@@ -3,7 +3,7 @@ import { CheckCircleIcon, MessageIcon, ShieldIcon, ZapIcon } from './Icons.jsx';
 import { GlowCard, primaryBtnClass, secondaryBtnClass } from './ui.jsx';
 
 /**
- * Renders the Fitnix Basic (Rs. 499/mo) & Premium (Coming Soon, zero price displayed) plans
+ * Renders the Deadlift Basic (Rs. 499/mo) & Premium (Coming Soon, zero price displayed) plans
  * cleanly across both marketing (HomePage) and workspace (BillingPage) views.
  */
 export default function SubscriptionPlansGrid({
@@ -102,13 +102,15 @@ export default function SubscriptionPlansGrid({
           ) : canManageBilling ? (
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !gatewayConfigured}
               onClick={onSelectBasic}
               className={`${primaryBtnClass} w-full py-3 text-sm shadow-[0_12px_28px_-10px_rgba(242,94,24,0.65)]`}
             >
-              {busy
-                ? 'Preparing Razorpay Checkout...'
-                : `Pay ${formatInr(basic.priceInr ?? 499)} & Activate Basic`}
+              {!gatewayConfigured
+                ? 'Online Checkout Temporarily Unavailable'
+                : busy
+                  ? 'Preparing Razorpay Checkout...'
+                  : `Pay ${formatInr(basic.priceInr ?? 499)} & Activate Basic`}
             </button>
           ) : (
             <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">

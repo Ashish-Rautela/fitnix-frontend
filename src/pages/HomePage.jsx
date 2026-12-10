@@ -19,7 +19,7 @@ import {
   WalletIcon,
 } from '../components/Icons.jsx';
 import { getPublicPlans, SAAS_PLANS_FALLBACK } from '../api/payments.js';
-import { FitnixMark, GlowCard } from '../components/ui.jsx';
+import { DeadliftMark, GlowCard } from '../components/ui.jsx';
 import SubscriptionPlansGrid from '../components/SubscriptionPlansGrid.jsx';
 
 function clamp01(value) {
@@ -94,7 +94,7 @@ const FAN_CARDS = [
   {
     label: 'Membership Plans',
     image: shotPlansImg,
-    alt: 'Fitnix membership plan tiers in dark obsidian and burnt amber',
+    alt: 'Deadlift membership plan tiers in dark obsidian and burnt amber',
     imgPosition: 'object-top',
     serviceId: 'plans',
     group: 'gym',
@@ -107,7 +107,7 @@ const FAN_CARDS = [
   {
     label: 'Member Profiles',
     image: shotMembersImg,
-    alt: 'Fitnix gym member directory showing active and expired statuses',
+    alt: 'Deadlift gym member directory showing active and expired statuses',
     imgPosition: 'object-top',
     serviceId: 'members',
     group: 'gym',
@@ -134,7 +134,7 @@ const FAN_CARDS = [
   {
     label: 'Payments & Costs',
     image: shotPaymentsImg,
-    alt: 'Fitnix collections, surplus, salaries, and expenses ledger',
+    alt: 'Deadlift collections, surplus, salaries, and expenses ledger',
     imgPosition: 'object-top',
     serviceId: 'payments',
     group: 'finance',
@@ -147,7 +147,7 @@ const FAN_CARDS = [
   {
     label: 'Business Dashboard',
     image: shotDashboardImg,
-    alt: 'Fitnix business dashboard with KPIs, attendance chart, and plan share',
+    alt: 'Deadlift business dashboard with KPIs, attendance chart, and plan share',
     imgPosition: 'object-top',
     serviceId: 'dashboard',
     group: 'finance',
@@ -452,8 +452,8 @@ export default function HomePage({ onNavigate }) {
         <header className="relative z-20 mx-auto max-w-6xl px-4 py-5 sm:px-5 sm:py-6">
           <div className="flex items-center justify-between gap-4">
             <a href="#top" className="flex items-center gap-2.5 text-white">
-              <FitnixMark className="h-6 w-6 text-white" />
-              <span className="text-base font-bold tracking-wider uppercase">Fitnix</span>
+              <DeadliftMark className="h-7 w-auto" />
+              <span className="text-base font-bold tracking-wider uppercase">Deadlift</span>
             </a>
 
             <nav
@@ -813,7 +813,7 @@ export default function HomePage({ onNavigate }) {
                 >
                   <img
                     src={shotMembersWideImg}
-                    alt="Fitnix member directory, statuses, and membership plans view"
+                    alt="Deadlift member directory, statuses, and membership plans view"
                     className="block w-full rounded-xl object-cover object-top"
                   />
                 </div>
@@ -826,8 +826,8 @@ export default function HomePage({ onNavigate }) {
       <footer className="border-t border-white/10 bg-[#050507] px-4 py-8 sm:px-5">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-4 text-sm text-zinc-400">
           <div className="flex items-center gap-2 text-white">
-            <FitnixMark className="h-5 w-5 text-white" />
-            <span className="font-semibold tracking-wider uppercase">Fitnix</span>
+            <DeadliftMark className="h-6 w-auto" />
+            <span className="font-semibold tracking-wider uppercase">Deadlift</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <button type="button" onClick={() => onNavigate('login')} className="hover:text-white">

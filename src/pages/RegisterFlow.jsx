@@ -95,7 +95,7 @@ export default function RegisterFlow({
       title={step === 'register' ? 'Create account' : 'Verify email'}
       subtitle={
         step === 'register'
-          ? 'Step 1 of 2: create your Fitnix login'
+          ? 'Step 1 of 2: create your Deadlift login'
           : 'Enter the 6-digit code sent to your email'
       }
     >

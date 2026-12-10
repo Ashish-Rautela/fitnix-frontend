@@ -7,7 +7,7 @@ export const GYM_STATUSES = ['ACTIVE', 'INACTIVE'];
 function gymRequest(path, options = {}) {
   return apiRequest(path, {
     networkErrorMessage:
-      'Unable to reach the gym service (network or CORS error). Ensure the backend gymservice is deployed and check VITE_API_BASE_URL.',
+      'Unable to connect to gym settings. Check your internet connection and try again.',
     ...options,
   });
 }

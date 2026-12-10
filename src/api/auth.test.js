@@ -25,7 +25,7 @@ import {
 const baseConfig = {
   apiBaseUrl: 'https://api.example.com/',
   cognitoClientId: 'client-123',
-  cognitoDomain: 'fitnix-dev-auth.auth.ap-south-1.amazoncognito.com',
+  cognitoDomain: 'deadlift-dev-auth.auth.ap-south-1.amazoncognito.com',
   oauthRedirectUri: 'http://localhost:5173/auth/callback',
 };
 
@@ -171,7 +171,7 @@ test('Google PKCE flow rejects UserPoolId, validates state, and exchanges code',
   );
 
   const authorizeUrl = new URL(await buildGoogleAuthorizeUrl({ config: baseConfig, storage }));
-  assert.equal(authorizeUrl.origin, 'https://fitnix-dev-auth.auth.ap-south-1.amazoncognito.com');
+  assert.equal(authorizeUrl.origin, 'https://deadlift-dev-auth.auth.ap-south-1.amazoncognito.com');
   assert.equal(authorizeUrl.searchParams.get('identity_provider'), 'Google');
 
   await assert.rejects(
@@ -187,7 +187,7 @@ test('Google PKCE flow rejects UserPoolId, validates state, and exchanges code',
     config: baseConfig,
     storage,
     fetchImpl: async (url, init) => {
-      assert.equal(url, 'https://fitnix-dev-auth.auth.ap-south-1.amazoncognito.com/oauth2/token');
+      assert.equal(url, 'https://deadlift-dev-auth.auth.ap-south-1.amazoncognito.com/oauth2/token');
       const form = new URLSearchParams(init.body);
       assert.equal(form.get('grant_type'), 'authorization_code');
       assert.equal(form.get('code'), 'auth-code-1');
