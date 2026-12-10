@@ -699,7 +699,7 @@ export default function MembersPage({
                 type="button"
                 onClick={() => handleArchive(member)}
                 disabled={archivingId === member.memberId}
-                className="inline-flex shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-medium text-red-200 hover:bg-red-500/25 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center justify-center rounded-full border border-rose-400/35 bg-rose-500/15 px-3.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
               >
                 {archivingId === member.memberId ? 'Archiving...' : 'Confirm'}
               </button>
@@ -715,7 +715,7 @@ export default function MembersPage({
             <button
               type="button"
               onClick={() => setConfirmArchiveId(member.memberId)}
-              className="inline-flex shrink-0 items-center justify-center rounded-full border border-red-500/30 px-3 py-1 text-xs font-medium text-red-300 hover:bg-red-500/10"
+              className={secondaryBtnClass}
             >
               Archive
             </button>
@@ -918,7 +918,10 @@ export default function MembersPage({
                       {panel.member.fullName}
                     </h3>
                     <StatusBadge value={panel.member.status} />
-                    <StatusBadge value={panel.member.membershipStatus} />
+                    {panel.member.membershipStatus &&
+                      panel.member.membershipStatus !== panel.member.status && (
+                        <StatusBadge value={panel.member.membershipStatus} />
+                      )}
                     {panel.member.allowMultipleCheckins && (
                       <span className="rounded-full border border-[#F25E18]/35 bg-[#F25E18]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#FFB380]">
                         Multi check-in
@@ -967,7 +970,7 @@ export default function MembersPage({
                         type="button"
                         onClick={() => handleArchive(panel.member)}
                         disabled={archivingId === panel.member.memberId}
-                        className="rounded-full border border-red-500/35 px-3 py-1 text-xs font-medium text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+                        className={secondaryBtnClass}
                       >
                         {archivingId === panel.member.memberId ? 'Archiving...' : 'Archive'}
                       </button>
@@ -1520,10 +1523,14 @@ export default function MembersPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <StatusBadge value={member.membershipStatus} />
-                        {member.currentPlanName && (
-                          <span className="font-medium text-zinc-200">{member.currentPlanName}</span>
+                        {member.membershipStatus && member.membershipStatus !== 'ACTIVE' && (
+                          <StatusBadge value={member.membershipStatus} />
                         )}
+                        {member.currentPlanName ? (
+                          <span className="font-medium text-zinc-200">{member.currentPlanName}</span>
+                        ) : member.membershipStatus === 'ACTIVE' ? (
+                          <span className="font-medium text-zinc-200">Active plan</span>
+                        ) : null}
                         {member.membershipEndDate && (
                           <span className="text-zinc-500">
                             {member.membershipStartDate} → {member.membershipEndDate}
@@ -1561,12 +1568,16 @@ export default function MembersPage({
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              <StatusBadge value={member.membershipStatus} />
-                              {member.currentPlanName && (
+                              {member.membershipStatus && member.membershipStatus !== 'ACTIVE' && (
+                                <StatusBadge value={member.membershipStatus} />
+                              )}
+                              {member.currentPlanName ? (
                                 <span className="text-xs font-medium text-zinc-200">
                                   {member.currentPlanName}
                                 </span>
-                              )}
+                              ) : member.membershipStatus === 'ACTIVE' ? (
+                                <span className="text-xs font-medium text-zinc-200">Active plan</span>
+                              ) : null}
                             </div>
                             {member.membershipEndDate && (
                               <p className="mt-0.5 text-xs text-zinc-500">

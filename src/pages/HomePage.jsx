@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import cardQrImg from '../assets/card-qr.jpg';
 import heroMotionImg from '../assets/hero-motion.jpg';
-import shotDashboardImg from '../assets/shot-dashboard.png';
-import shotMembersImg from '../assets/shot-members.png';
-import shotMembersWideImg from '../assets/shot-members-wide.png';
-import shotPaymentsImg from '../assets/shot-payments.png';
-import shotPlansImg from '../assets/shot-plans.png';
+import shotDashboardImg from '../assets/shot-dashboard.webp';
+import shotMembersImg from '../assets/shot-members.webp';
+import shotMembersWideImg from '../assets/shot-members-wide.webp';
+import shotPaymentsImg from '../assets/shot-payments.webp';
+import shotPlansImg from '../assets/shot-plans.webp';
+import shotQrImg from '../assets/shot-qr.webp';
 import {
   ArrowRightIcon,
   BarChartIcon,
@@ -119,8 +119,8 @@ const FAN_CARDS = [
   },
   {
     label: 'QR Check-In',
-    image: cardQrImg,
-    alt: 'Gym member scanning a QR check-in standee at reception',
+    image: shotQrImg,
+    alt: 'Deadlift permanent gym QR standee check-in view',
     imgPosition: 'object-center',
     serviceId: 'qr',
     group: 'gym',

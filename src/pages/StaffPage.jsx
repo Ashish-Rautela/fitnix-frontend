@@ -250,7 +250,7 @@ export default function StaffPage({
                 type="button"
                 onClick={() => handleRemove(member)}
                 disabled={removingId === member.staffId}
-                className="inline-flex shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-medium text-red-200 hover:bg-red-500/25 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center justify-center rounded-full border border-rose-400/35 bg-rose-500/15 px-3.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
               >
                 {removingId === member.staffId ? 'Removing...' : 'Confirm'}
               </button>
@@ -266,7 +266,7 @@ export default function StaffPage({
             <button
               type="button"
               onClick={() => setConfirmRemoveId(member.staffId)}
-              className="inline-flex shrink-0 items-center justify-center rounded-full border border-red-500/30 px-3 py-1 text-xs font-medium text-red-300 hover:bg-red-500/10"
+              className={secondaryBtnClass}
             >
               Remove
             </button>

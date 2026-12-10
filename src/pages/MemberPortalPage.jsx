@@ -601,8 +601,8 @@ export default function MemberPortalPage({
           )}
 
           {checkInResult && (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-              <CheckCircleIcon className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-2 rounded-xl border border-[#E7B882]/35 bg-[#E7B882]/10 p-3 text-xs text-[#FFE3C2]">
+              <CheckCircleIcon className="h-4 w-4 shrink-0 text-[#FF8A4C]" />
               <span>
                 Visit recorded for {checkInResult.date} at{' '}
                 {formatTimeStamp(checkInResult.checkedInAt)}.

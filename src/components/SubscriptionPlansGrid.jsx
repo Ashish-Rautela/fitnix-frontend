@@ -46,7 +46,7 @@ export default function SubscriptionPlansGrid({
             <span
               className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-wide ${
                 isBasicActive
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  ? 'border-[#E7B882]/35 bg-[#E7B882]/15 text-[#FFE3C2]'
                   : 'border-[#FF8A4C]/45 bg-[#F25E18]/20 text-[#FFB380]'
               }`}
             >
@@ -84,8 +84,8 @@ export default function SubscriptionPlansGrid({
             </button>
           ) : isBasicActive ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 text-emerald-300">
-                <ShieldIcon className="h-4 w-4" />
+              <span className="inline-flex items-center gap-1.5 text-[#FFE3C2]">
+                <ShieldIcon className="h-4 w-4 text-[#FF8A4C]" />
                 Active {periodEndLabel ? `until ${periodEndLabel}` : ''}
               </span>
               {canManageBilling && !subscription?.autoRenew && (

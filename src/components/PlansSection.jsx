@@ -424,7 +424,7 @@ export default function PlansSection({
                           type="button"
                           onClick={() => handleDeactivate(plan)}
                           disabled={busyPlanId === plan.planId}
-                          className="rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-medium text-red-200 hover:bg-red-500/25 disabled:opacity-50"
+                          className="rounded-full border border-rose-400/35 bg-rose-500/15 px-3.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
                         >
                           {busyPlanId === plan.planId ? 'Deactivating...' : 'Confirm deactivate'}
                         </button>
@@ -440,7 +440,7 @@ export default function PlansSection({
                       <button
                         type="button"
                         onClick={() => setConfirmDeactivateId(plan.planId)}
-                        className="rounded-full border border-red-500/30 px-3 py-1 text-xs font-medium text-red-300 hover:bg-red-500/10"
+                        className={secondaryBtnClass}
                       >
                         Deactivate
                       </button>

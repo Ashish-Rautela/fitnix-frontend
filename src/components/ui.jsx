@@ -23,19 +23,19 @@ export const secondaryBtnClass =
   'inline-flex shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/35 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50';
 
 const BADGE_STYLES = {
-  ACTIVE: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  LINKED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  CONVERTED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  EXPIRED: 'bg-red-500/15 text-red-300 border-red-500/30',
-  LOST: 'bg-red-500/15 text-red-300 border-red-500/30',
-  SUSPENDED: 'bg-red-500/15 text-red-300 border-red-500/30',
-  INACTIVE: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  PENDING: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  CANCELLED: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  HALTED: 'bg-red-500/15 text-red-300 border-red-500/30',
-  CAPTURED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  PAID: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  VOIDED: 'bg-red-500/15 text-red-300 border-red-500/30',
+  ACTIVE: 'bg-[#E7B882]/10 text-[#FFE3C2] border-[#E7B882]/25',
+  LINKED: 'bg-[#E7B882]/10 text-[#FFE3C2] border-[#E7B882]/25',
+  CONVERTED: 'bg-[#E7B882]/10 text-[#FFE3C2] border-[#E7B882]/25',
+  EXPIRED: 'bg-rose-500/10 text-rose-200 border-rose-400/25',
+  LOST: 'bg-rose-500/10 text-rose-200 border-rose-400/25',
+  SUSPENDED: 'bg-rose-500/10 text-rose-200 border-rose-400/25',
+  INACTIVE: 'bg-white/[0.06] text-zinc-300 border-white/15',
+  PENDING: 'bg-amber-500/12 text-amber-200 border-amber-400/25',
+  CANCELLED: 'bg-white/[0.06] text-zinc-300 border-white/15',
+  HALTED: 'bg-rose-500/10 text-rose-200 border-rose-400/25',
+  CAPTURED: 'bg-[#E7B882]/10 text-[#FFE3C2] border-[#E7B882]/25',
+  PAID: 'bg-[#E7B882]/10 text-[#FFE3C2] border-[#E7B882]/25',
+  VOIDED: 'bg-rose-500/10 text-rose-200 border-rose-400/25',
   COMING_SOON: 'bg-[#E7B882]/15 text-[#FFE3C2] border-[#E7B882]/35',
   NEW: 'bg-[#F25E18]/15 text-[#FFB380] border-[#F25E18]/35',
   CONTACTED: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
@@ -43,8 +43,8 @@ const BADGE_STYLES = {
   QR: 'bg-[#F25E18]/15 text-[#FFB380] border-[#F25E18]/35',
   MANUAL: 'bg-white/10 text-zinc-200 border-white/20',
   DIRECTORY_ONLY: 'bg-white/10 text-zinc-300 border-white/15',
-  ARCHIVED: 'bg-white/10 text-zinc-400 border-white/15',
-  NONE: 'bg-white/10 text-zinc-400 border-white/15',
+  ARCHIVED: 'bg-white/[0.06] text-zinc-400 border-white/12',
+  NONE: 'bg-white/[0.06] text-zinc-400 border-white/12',
 };
 
 export function DeadliftMark({ className = 'h-6 w-auto', alt = '' }) {
@@ -356,8 +356,8 @@ export function Alert({ type = 'error', children, action }) {
   if (!children) return null;
   const styles =
     type === 'success'
-      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-      : 'border-red-500/30 bg-red-500/10 text-red-200';
+      ? 'border-[#E7B882]/30 bg-[#E7B882]/10 text-[#FFE3C2]'
+      : 'border-rose-400/30 bg-rose-500/10 text-rose-200';
   return (
     <div role="alert" className={`mb-4 rounded-xl border px-3.5 py-2.5 text-sm ${styles}`}>
       <p>{children}</p>
