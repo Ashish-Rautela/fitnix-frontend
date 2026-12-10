@@ -75,6 +75,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const seqRef = useRef(0);
+  const loadedRefsGymRef = useRef(null);
 
   async function loadDaily(overrideMode = dateMode) {
     if (!gymId) return;
@@ -165,11 +166,20 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
 
   useEffect(() => {
     if (!gymId) return;
+    loadedRefsGymRef.current = null;
     loadDaily(dateMode);
     loadQrAndSettings();
-    loadReferenceLists();
     loadStaffAttendance(staffDate);
   }, [gymId]);
+
+  useEffect(() => {
+    if (!gymId) return;
+    if (!showCheckInPanel && tab !== 'staff') return;
+    if (loadedRefsGymRef.current === gymId) return;
+    loadedRefsGymRef.current = gymId;
+    loadReferenceLists();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gymId, showCheckInPanel, tab]);
 
   const fullCheckInUrl =
     qrConfig?.checkInPath && typeof window !== 'undefined'
@@ -695,6 +705,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
                 <img
                   src={qrImageUrl}
                   alt="Gym check-in QR code"
+                  decoding="async"
                   className="mx-auto h-52 w-52 object-contain"
                 />
               </div>

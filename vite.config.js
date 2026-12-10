@@ -24,6 +24,26 @@ function spaRouteFallbacks() {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), spaRouteFallbacks()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+          if (
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normalized.includes('/node_modules/qrcode/')) {
+            return 'vendor-qr';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     // Matches Backend identityservice dev CORS and Cognito CallbackURLs
     port: 5173,

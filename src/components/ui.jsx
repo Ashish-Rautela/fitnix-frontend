@@ -53,6 +53,7 @@ export function DeadliftMark({ className = 'h-6 w-auto', alt = '' }) {
       src={deadliftLogo}
       alt={alt}
       aria-hidden={alt ? undefined : true}
+      decoding="async"
       className={`block shrink-0 select-none object-contain ${className}`}
     />
   );
@@ -171,6 +172,7 @@ const ALL_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ACCOUNT_NAV_ITEM];
 export function AppShell({
   activePage,
   onNavigate,
+  onPrefetchPage,
   activeGym,
   userLabel,
   lockedPages = null,
@@ -202,6 +204,8 @@ export function AppShell({
         key={item.id}
         type="button"
         onClick={() => handleSelectPage(item.id)}
+        onMouseEnter={() => onPrefetchPage?.(item.id)}
+        onFocus={() => onPrefetchPage?.(item.id)}
         className={`inline-flex w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors ${
           isActive
             ? 'bg-[#F25E18] text-white shadow-[0_8px_20px_-8px_rgba(242,94,24,0.65)]'

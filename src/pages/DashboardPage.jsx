@@ -51,33 +51,40 @@ export default function DashboardPage({ idToken, activeGym, onSessionExpired }) 
   const [error, setError] = useState('');
   const requestSeqRef = useRef(0);
 
-  async function fetchDashboard(selectedDays = days) {
+  async function fetchDashboard(selectedDays = days, signal = undefined) {
     if (!gymId) return;
     const seq = ++requestSeqRef.current;
     setLoading(true);
     setError('');
 
     try {
-      const data = await getDashboardAnalytics(idToken, gymId, { days: selectedDays });
-      if (seq !== requestSeqRef.current) return;
+      const data = await getDashboardAnalytics(
+        idToken,
+        gymId,
+        { days: selectedDays },
+        signal ? { signal } : {}
+      );
+      if (seq !== requestSeqRef.current || signal?.aborted) return;
       setAnalytics(data);
     } catch (err) {
-      if (seq !== requestSeqRef.current) return;
+      if (err?.name === 'AbortError' || signal?.aborted || seq !== requestSeqRef.current) return;
       if (err?.status === 401) {
         onSessionExpired();
         return;
       }
       setError(err?.message || 'Unable to load dashboard analytics.');
     } finally {
-      if (seq === requestSeqRef.current) {
+      if (!signal?.aborted && seq === requestSeqRef.current) {
         setLoading(false);
       }
     }
   }
 
   useEffect(() => {
-    if (!gymId) return;
-    fetchDashboard(days);
+    if (!gymId) return undefined;
+    const controller = new AbortController();
+    fetchDashboard(days, controller.signal);
+    return () => controller.abort();
   }, [gymId, days]);
 
   if (!gymId) {

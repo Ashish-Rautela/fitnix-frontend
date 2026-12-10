@@ -221,12 +221,41 @@ async function paymentRequest(path, options = {}) {
   }
 }
 
+const PUBLIC_PLANS_CACHE_TTL_MS = 15 * 60 * 1000;
+let publicPlansCache = null;
+let publicPlansInflight = null;
+
 export async function getPublicPlans(options = {}) {
-  const { data } = await paymentRequest('/billing/plans', {
+  const { useCache, ...requestOptions } = options;
+  const shouldCache = useCache ?? (!requestOptions.config && !requestOptions.fetchImpl && !requestOptions.signal);
+  if (shouldCache) {
+    if (publicPlansCache && Date.now() - publicPlansCache.fetchedAt < PUBLIC_PLANS_CACHE_TTL_MS) {
+      return publicPlansCache.plans;
+    }
+    if (publicPlansInflight) {
+      return publicPlansInflight;
+    }
+  }
+
+  const requestPromise = paymentRequest('/billing/plans', {
     method: 'GET',
-    ...options,
+    ...requestOptions,
+  }).then(({ data }) => {
+    const plans = data?.plans || SAAS_PLANS_FALLBACK;
+    if (shouldCache) {
+      publicPlansCache = { plans, fetchedAt: Date.now() };
+    }
+    return plans;
   });
-  return data?.plans || SAAS_PLANS_FALLBACK;
+
+  if (!shouldCache) {
+    return requestPromise;
+  }
+
+  publicPlansInflight = requestPromise.finally(() => {
+    publicPlansInflight = null;
+  });
+  return publicPlansInflight;
 }
 
 export async function getBillingOverview(token, gymId, options = {}) {

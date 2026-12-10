@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   completeGoogleLogin,
   getCurrentUser,
@@ -16,19 +16,65 @@ import {
   saveStoredBillingStatus,
 } from './api/payments.js';
 import LockedFeatureOverlay from './components/LockedFeatureOverlay.jsx';
-import { AppShell, PageCard } from './components/ui.jsx';
-import AccountPage from './pages/AccountPage.jsx';
-import AttendancePage from './pages/AttendancePage.jsx';
-import BillingPage from './pages/BillingPage.jsx';
-import DashboardPage from './pages/DashboardPage.jsx';
-import HomePage from './pages/HomePage.jsx';
-import LoginPage from './pages/LoginPage.jsx';
-import MemberPortalPage from './pages/MemberPortalPage.jsx';
-import MembersPage from './pages/MembersPage.jsx';
-import OnboardingPage from './pages/OnboardingPage.jsx';
-import PasswordResetFlow from './pages/PasswordResetFlow.jsx';
-import RegisterFlow from './pages/RegisterFlow.jsx';
-import StaffPage from './pages/StaffPage.jsx';
+import { AppShell, DeadliftMark, PageCard } from './components/ui.jsx';
+
+const WORKSPACE_PAGE_LOADERS = {
+  dashboard: () => import('./pages/DashboardPage.jsx'),
+  members: () => import('./pages/MembersPage.jsx'),
+  attendance: () => import('./pages/AttendancePage.jsx'),
+  staff: () => import('./pages/StaffPage.jsx'),
+  billing: () => import('./pages/BillingPage.jsx'),
+  account: () => import('./pages/AccountPage.jsx'),
+};
+
+const AccountPage = lazy(WORKSPACE_PAGE_LOADERS.account);
+const AttendancePage = lazy(WORKSPACE_PAGE_LOADERS.attendance);
+const BillingPage = lazy(WORKSPACE_PAGE_LOADERS.billing);
+const DashboardPage = lazy(WORKSPACE_PAGE_LOADERS.dashboard);
+const MembersPage = lazy(WORKSPACE_PAGE_LOADERS.members);
+const StaffPage = lazy(WORKSPACE_PAGE_LOADERS.staff);
+
+const HomePage = lazy(() => import('./pages/HomePage.jsx'));
+const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
+const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage.jsx'));
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage.jsx'));
+const PasswordResetFlow = lazy(() => import('./pages/PasswordResetFlow.jsx'));
+const RegisterFlow = lazy(() => import('./pages/RegisterFlow.jsx'));
+
+function prefetchWorkspacePage(pageId) {
+  WORKSPACE_PAGE_LOADERS[pageId]?.();
+}
+
+function RouteFallback({ inline = false }) {
+  if (inline) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-[45vh] items-center justify-center rounded-2xl border border-white/10 bg-[#111116]/70 p-8"
+      >
+        <div className="flex items-center gap-3 text-sm text-zinc-400">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-[#F25E18]" />
+          <span>Loading view...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#070709] px-4 text-sm text-zinc-400"
+    >
+      <DeadliftMark className="h-8 w-auto opacity-90" />
+      <div className="flex items-center gap-2.5">
+        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/20 border-t-[#F25E18]" />
+        <span>Loading Deadlift...</span>
+      </div>
+    </div>
+  );
+}
 
 const VALID_WORKSPACE_PAGES = new Set([
   'dashboard',
@@ -220,6 +266,29 @@ export default function App() {
     saveStoredActivePage(resolved);
   }
 
+  const currentSessionGyms = session?.me?.gyms || [];
+  const currentActiveGymObj =
+    currentSessionGyms.find((g) => g.gymId === session?.me?.user?.defaultGymId) ||
+    currentSessionGyms[0] ||
+    null;
+  const currentActiveGymId = currentActiveGymObj?.gymId || null;
+  const [visitedTabs, setVisitedTabs] = useState(() => ({
+    gymId: currentActiveGymId,
+    pages: [activePage],
+  }));
+
+  useEffect(() => {
+    setVisitedTabs((prev) => {
+      if (prev.gymId !== currentActiveGymId) {
+        return { gymId: currentActiveGymId, pages: [activePage] };
+      }
+      if (prev.pages.includes(activePage)) {
+        return prev;
+      }
+      return { gymId: currentActiveGymId, pages: [...prev.pages, activePage] };
+    });
+  }, [currentActiveGymId, activePage]);
+
   useEffect(() => {
     const bootToken = restoredBootTokenRef.current;
     restoredBootTokenRef.current = null;
@@ -341,23 +410,27 @@ export default function App() {
 
   if (authView === 'member-login' || authView === 'member-check-in') {
     return (
-      <MemberPortalPage
-        initialQrParams={authView === 'member-check-in' ? memberQrParams : null}
-        onBackHome={() => handleNavigate('home')}
-        onGoStaffLogin={() => handleNavigate('login')}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <MemberPortalPage
+          initialQrParams={authView === 'member-check-in' ? memberQrParams : null}
+          onBackHome={() => handleNavigate('home')}
+          onGoStaffLogin={() => handleNavigate('login')}
+        />
+      </Suspense>
     );
   }
 
   if (session) {
     if (session.me?.requiresOnboarding) {
       return (
-        <OnboardingPage
-          session={session}
-          onCompleted={(me) => updateSession((prev) => (prev ? { ...prev, me } : prev))}
-          onSessionExpired={handleSessionExpired}
-          onSignOut={handleSignOut}
-        />
+        <Suspense fallback={<RouteFallback />}>
+          <OnboardingPage
+            session={session}
+            onCompleted={(me) => updateSession((prev) => (prev ? { ...prev, me } : prev))}
+            onSessionExpired={handleSessionExpired}
+            onSignOut={handleSignOut}
+          />
+        </Suspense>
       );
     }
 
@@ -391,6 +464,7 @@ export default function App() {
       <AppShell
         activePage={activePage}
         onNavigate={selectPage}
+        onPrefetchPage={prefetchWorkspacePage}
         activeGym={activeGym}
         userLabel={userLabel}
         lockedPages={
@@ -413,74 +487,100 @@ export default function App() {
           />
         )}
 
-        {!showLockedOverlay && activePage === 'dashboard' && (
-          <DashboardPage
-            key={activeGym?.gymId || 'no-gym'}
-            idToken={session.tokens.idToken}
-            activeGym={activeGym}
-            onSessionExpired={handleSessionExpired}
-          />
-        )}
-        {!showLockedOverlay && activePage === 'members' && (
-          <MembersPage
-            key={activeGym?.gymId || 'no-gym'}
-            idToken={session.tokens.idToken}
-            activeGym={activeGym}
-            onSessionExpired={handleSessionExpired}
-          />
-        )}
-        {!showLockedOverlay && activePage === 'attendance' && (
-          <AttendancePage
-            key={activeGym?.gymId || 'no-gym'}
-            idToken={session.tokens.idToken}
-            activeGym={activeGym}
-            currentUserId={user?.userId}
-            onSessionExpired={handleSessionExpired}
-          />
-        )}
-        {!showLockedOverlay && activePage === 'staff' && (
-          <StaffPage
-            key={activeGym?.gymId || 'no-gym'}
-            idToken={session.tokens.idToken}
-            activeGym={activeGym}
-            currentUserId={user?.userId}
-            gymCurrency={activeGym?.currency || 'USD'}
-            onSessionExpired={handleSessionExpired}
-          />
-        )}
-        {activePage === 'billing' && (
-          <BillingPage
-            key={`billing-${activeGym?.gymId || 'no-gym'}`}
-            idToken={session.tokens.idToken}
-            activeGym={activeGym}
-            billingOverview={billingReadyForActiveGym ? billingState.data : null}
-            onBillingUpdated={(data) => {
-              const targetGymId = activeGym?.gymId || null;
-              if (targetGymId) saveStoredBillingStatus(targetGymId, data);
-              setBillingState({ gymId: targetGymId, loading: false, error: '', data });
-            }}
-            onSessionExpired={handleSessionExpired}
-          />
-        )}
-        {activePage === 'account' && (
-          <AccountPage
-            session={session}
-            billingOverview={billingReadyForActiveGym ? billingState.data : null}
-            onOpenBilling={() => selectPage('billing')}
-            onSessionUpdate={updateSession}
-            onSessionExpired={handleSessionExpired}
-          />
-        )}
+        <Suspense fallback={<RouteFallback inline />}>
+          {(() => {
+            const gymKey = activeGym?.gymId || 'no-gym';
+            const mountedSet =
+              visitedTabs.gymId === gymKey ? new Set(visitedTabs.pages) : new Set([activePage]);
+            const canMountTab = (pageId) =>
+              mountedSet.has(pageId) || activePage === pageId;
+
+            return (
+              <>
+                {!showLockedOverlay && hasActiveSubscription && canMountTab('dashboard') && (
+                  <div className={activePage === 'dashboard' ? undefined : 'hidden'}>
+                    <DashboardPage
+                      key={gymKey}
+                      idToken={session.tokens.idToken}
+                      activeGym={activeGym}
+                      onSessionExpired={handleSessionExpired}
+                    />
+                  </div>
+                )}
+                {!showLockedOverlay && hasActiveSubscription && canMountTab('members') && (
+                  <div className={activePage === 'members' ? undefined : 'hidden'}>
+                    <MembersPage
+                      key={gymKey}
+                      idToken={session.tokens.idToken}
+                      activeGym={activeGym}
+                      onSessionExpired={handleSessionExpired}
+                    />
+                  </div>
+                )}
+                {!showLockedOverlay && hasActiveSubscription && canMountTab('attendance') && (
+                  <div className={activePage === 'attendance' ? undefined : 'hidden'}>
+                    <AttendancePage
+                      key={gymKey}
+                      idToken={session.tokens.idToken}
+                      activeGym={activeGym}
+                      currentUserId={user?.userId}
+                      onSessionExpired={handleSessionExpired}
+                    />
+                  </div>
+                )}
+                {!showLockedOverlay && hasActiveSubscription && canMountTab('staff') && (
+                  <div className={activePage === 'staff' ? undefined : 'hidden'}>
+                    <StaffPage
+                      key={gymKey}
+                      idToken={session.tokens.idToken}
+                      activeGym={activeGym}
+                      currentUserId={user?.userId}
+                      gymCurrency={activeGym?.currency || 'USD'}
+                      onSessionExpired={handleSessionExpired}
+                    />
+                  </div>
+                )}
+                {canMountTab('billing') && (
+                  <div className={activePage === 'billing' ? undefined : 'hidden'}>
+                    <BillingPage
+                      key={`billing-${gymKey}`}
+                      idToken={session.tokens.idToken}
+                      activeGym={activeGym}
+                      billingOverview={billingReadyForActiveGym ? billingState.data : null}
+                      onBillingUpdated={(data) => {
+                        const targetGymId = activeGym?.gymId || null;
+                        if (targetGymId) saveStoredBillingStatus(targetGymId, data);
+                        setBillingState({ gymId: targetGymId, loading: false, error: '', data });
+                      }}
+                      onSessionExpired={handleSessionExpired}
+                    />
+                  </div>
+                )}
+                {canMountTab('account') && (
+                  <div className={activePage === 'account' ? undefined : 'hidden'}>
+                    <AccountPage
+                      key={`account-${gymKey}`}
+                      session={session}
+                      billingOverview={billingReadyForActiveGym ? billingState.data : null}
+                      onOpenBilling={() => selectPage('billing')}
+                      onSessionUpdate={updateSession}
+                      onSessionExpired={handleSessionExpired}
+                    />
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </Suspense>
       </AppShell>
     );
   }
 
+  let publicView = null;
   if (authView === 'home') {
-    return <HomePage onNavigate={handleNavigate} />;
-  }
-
-  if (authView === 'register' || authView === 'verify') {
-    return (
+    publicView = <HomePage onNavigate={handleNavigate} />;
+  } else if (authView === 'register' || authView === 'verify') {
+    publicView = (
       <RegisterFlow
         initialStep={authView}
         initialEmail={prefillEmail}
@@ -488,30 +588,30 @@ export default function App() {
         onBackToLogin={(email) => handleBackToLogin(email)}
       />
     );
-  }
-
-  if (authView === 'forgot') {
-    return (
+  } else if (authView === 'forgot') {
+    publicView = (
       <PasswordResetFlow
         initialEmail={prefillEmail}
         onResetSuccess={({ email, message }) => handleBackToLogin(email, message)}
         onBackToLogin={(email) => handleBackToLogin(email)}
       />
     );
+  } else {
+    publicView = (
+      <LoginPage
+        onLoginSuccess={(nextSession) => {
+          setAuthNotice('');
+          setAuthError('');
+          selectPage('dashboard');
+          updateSession(nextSession);
+        }}
+        onNavigate={handleNavigate}
+        initialEmail={prefillEmail}
+        initialNotice={authNotice}
+        initialError={authError}
+      />
+    );
   }
 
-  return (
-    <LoginPage
-      onLoginSuccess={(nextSession) => {
-        setAuthNotice('');
-        setAuthError('');
-        selectPage('dashboard');
-        updateSession(nextSession);
-      }}
-      onNavigate={handleNavigate}
-      initialEmail={prefillEmail}
-      initialNotice={authNotice}
-      initialError={authError}
-    />
-  );
+  return <Suspense fallback={<RouteFallback />}>{publicView}</Suspense>;
 }

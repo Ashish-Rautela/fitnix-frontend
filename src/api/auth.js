@@ -154,18 +154,22 @@ export function isGoogleAuthConfigured(config) {
   return Boolean(domain && clientId);
 }
 
+const inflightGetRequests = new Map();
+
 export async function apiRequest(
   path,
   {
     method = 'GET',
     body,
     token,
+    signal,
     headers: extraHeaders = {},
     config,
     fetchImpl = fetch,
     networkErrorMessage = 'Unable to connect. Please check your internet connection and try again.',
   } = {}
 ) {
+  const normalizedMethod = String(method || 'GET').toUpperCase();
   const baseUrl = getApiBaseUrl(config);
   const headers = { ...extraHeaders };
   if (body !== undefined) {
@@ -175,41 +179,61 @@ export async function apiRequest(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  let res;
-  try {
-    res = await fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new AuthError(networkErrorMessage, {
-      code: 'NETWORK_ERROR',
-    });
-  }
-
-  const payload = await res.json().catch(() => null);
-  if (!res.ok || payload?.success === false) {
-    if (res.status === 402 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-      window.dispatchEvent(
-        new CustomEvent('deadlift:subscription-required', {
-          detail: {
-            code: payload?.code || 'SUBSCRIPTION_REQUIRED',
-            message: payload?.message || 'Active Deadlift Basic subscription required.',
-          },
-        })
-      );
+  const executeRequest = async () => {
+    let res;
+    try {
+      res = await fetchImpl(`${baseUrl}${path}`, {
+        method: normalizedMethod,
+        headers,
+        signal,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      throw new AuthError(networkErrorMessage, {
+        code: 'NETWORK_ERROR',
+      });
     }
-    throw new AuthError(payload?.message || `Request failed (${res.status})`, {
-      status: res.status,
-      code: payload?.code || 'REQUEST_FAILED',
-    });
+
+    const payload = await res.json().catch(() => null);
+    if (!res.ok || payload?.success === false) {
+      if (res.status === 402 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(
+          new CustomEvent('deadlift:subscription-required', {
+            detail: {
+              code: payload?.code || 'SUBSCRIPTION_REQUIRED',
+              message: payload?.message || 'Active Deadlift Basic subscription required.',
+            },
+          })
+        );
+      }
+      throw new AuthError(payload?.message || `Request failed (${res.status})`, {
+        status: res.status,
+        code: payload?.code || 'REQUEST_FAILED',
+      });
+    }
+
+    return {
+      data: payload?.data,
+      message: payload?.message || '',
+    };
+  };
+
+  // Coalesce identical concurrent GETs when un-aborted so duplicate mounts don't fan out network hits
+  const canDeduplicate = normalizedMethod === 'GET' && body === undefined && !signal && fetchImpl === fetch;
+  if (!canDeduplicate) {
+    return executeRequest();
   }
 
-  return {
-    data: payload?.data,
-    message: payload?.message || '',
-  };
+  const dedupKey = `${baseUrl}${path}|${token || ''}|${Object.keys(extraHeaders).length ? JSON.stringify(Object.entries(extraHeaders).sort()) : ''}`;
+  const existing = inflightGetRequests.get(dedupKey);
+  if (existing) return existing;
+
+  const requestPromise = executeRequest().finally(() => {
+    inflightGetRequests.delete(dedupKey);
+  });
+  inflightGetRequests.set(dedupKey, requestPromise);
+  return requestPromise;
 }
 
 export async function register({ username, email, password }, options = {}) {

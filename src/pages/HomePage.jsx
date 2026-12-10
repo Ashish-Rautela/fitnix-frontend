@@ -315,27 +315,39 @@ export default function HomePage({ onNavigate }) {
   });
 
   useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      return undefined;
+    }
+
     let frameId = 0;
 
     function measure() {
       frameId = 0;
       const y = window.scrollY || 0;
-      const heroDrift = clamp01(y / 520);
+      const heroDrift = Math.round(clamp01(y / 520) * 1000) / 1000;
 
       let showcaseProgress = 0.45;
       if (showcaseRef.current) {
         const rect = showcaseRef.current.getBoundingClientRect();
         const span = Math.max(1, window.innerHeight + rect.height * 0.6);
-        showcaseProgress = clamp01((window.innerHeight - rect.top) / span);
+        showcaseProgress = Math.round(clamp01((window.innerHeight - rect.top) / span) * 1000) / 1000;
       }
 
       let splitDrift = 0.5;
       if (splitRef.current) {
         const rect = splitRef.current.getBoundingClientRect();
-        splitDrift = clamp01((window.innerHeight - rect.top) / (window.innerHeight + rect.height));
+        splitDrift =
+          Math.round(clamp01((window.innerHeight - rect.top) / (window.innerHeight + rect.height)) * 1000) /
+          1000;
       }
 
-      setScrollState({ heroDrift, showcaseProgress, splitDrift });
+      setScrollState((prev) =>
+        prev.heroDrift === heroDrift &&
+        prev.showcaseProgress === showcaseProgress &&
+        prev.splitDrift === splitDrift
+          ? prev
+          : { heroDrift, showcaseProgress, splitDrift }
+      );
     }
 
     function handleScroll() {
@@ -429,6 +441,8 @@ export default function HomePage({ onNavigate }) {
           <img
             src={heroMotionImg}
             alt="Athlete running in warm amber studio lighting"
+            fetchPriority="high"
+            decoding="async"
             className="h-full w-full object-cover object-center sm:object-right transition-transform duration-100"
             style={{ transform: heroImageTransform }}
           />
@@ -589,6 +603,8 @@ export default function HomePage({ onNavigate }) {
               <img
                 src={card.image}
                 alt={card.alt}
+                loading="lazy"
+                decoding="async"
                 className={`h-full w-full object-cover ${card.imgPosition}`}
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/20 to-transparent" />
@@ -619,6 +635,8 @@ export default function HomePage({ onNavigate }) {
               <img
                 src={card.image}
                 alt={card.alt}
+                loading="lazy"
+                decoding="async"
                 className={`h-full w-full object-cover ${card.imgPosition} transition-transform duration-700 group-hover:scale-105`}
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/20 to-transparent" />
@@ -814,6 +832,8 @@ export default function HomePage({ onNavigate }) {
                   <img
                     src={shotMembersWideImg}
                     alt="Deadlift member directory, statuses, and membership plans view"
+                    loading="lazy"
+                    decoding="async"
                     className="block w-full rounded-xl object-cover object-top"
                   />
                 </div>

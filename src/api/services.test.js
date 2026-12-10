@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AuthError } from './auth.js';
+import { apiRequest, AuthError } from './auth.js';
 import {
   checkOutAttendance,
   getDailyAttendance,
@@ -362,4 +362,89 @@ test('billing status cache stores per-gym overview and respects 3h TTL and expir
 
   saveStoredBillingStatus(null, null, { storage });
   assert.equal(loadStoredBillingStatus('g1', { nowMs: t0, storage }), null);
+});
+
+test('apiRequest propagates AbortError without wrapping and getPublicPlans deduplicates cached fetches', async () => {
+  const controller = new AbortController();
+  controller.abort();
+
+  await assert.rejects(
+    () =>
+      apiRequest('/billing/plans', {
+        config: baseConfig,
+        signal: controller.signal,
+        fetchImpl: async (_url, init) => {
+          assert.equal(init.signal, controller.signal);
+          const err = new Error('The operation was aborted');
+          err.name = 'AbortError';
+          throw err;
+        },
+      }),
+    (err) => err?.name === 'AbortError'
+  );
+
+  const { calls, fetchImpl } = mockFetch([
+    { body: { success: true, data: { plans: [{ planCode: 'BASIC', priceInr: 1 }] } } },
+  ]);
+
+  const [first, second] = await Promise.all([
+    getPublicPlans({ useCache: true, config: baseConfig, fetchImpl }),
+    getPublicPlans({ useCache: true, config: baseConfig, fetchImpl }),
+  ]);
+  const third = await getPublicPlans({ useCache: true, config: baseConfig, fetchImpl });
+
+  assert.equal(calls.length, 1);
+  assert.equal(first[0].priceInr, 1);
+  assert.equal(second[0].priceInr, 1);
+  assert.equal(third[0].priceInr, 1);
+});
+
+test('apiRequest coalesces identical concurrent GET calls without signal and isolates sequential or signal-scoped calls', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  let releaseFirstFetch;
+  const firstFetchGate = new Promise((resolve) => {
+    releaseFirstFetch = resolve;
+  });
+
+  globalThis.fetch = async (url, init) => {
+    fetchCalls += 1;
+    const callNumber = fetchCalls;
+    if (callNumber === 1) {
+      await firstFetchGate;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: { url, method: init.method, callNumber },
+        message: 'ok',
+      }),
+    };
+  };
+
+  try {
+    const controller = new AbortController();
+    const p1 = apiRequest('/gyms/g1/members', { token: 'tok-1', config: baseConfig });
+    const p2 = apiRequest('/gyms/g1/members', { token: 'tok-1', config: baseConfig });
+    const pWithSignal = apiRequest('/gyms/g1/members', {
+      token: 'tok-1',
+      signal: controller.signal,
+      config: baseConfig,
+    });
+
+    releaseFirstFetch();
+    const [r1, r2, rSig] = await Promise.all([p1, p2, pWithSignal]);
+
+    assert.equal(fetchCalls, 2);
+    assert.equal(r1.data.callNumber, r2.data.callNumber);
+    assert.notEqual(r1.data.callNumber, rSig.data.callNumber);
+
+    const r3 = await apiRequest('/gyms/g1/members', { token: 'tok-1', config: baseConfig });
+    assert.equal(fetchCalls, 3);
+    assert.equal(r3.data.callNumber, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

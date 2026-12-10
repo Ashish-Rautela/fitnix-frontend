@@ -104,6 +104,7 @@ export default function BillingPage({
 
   // Stable key across checkout retries for the current unpaid attempt
   const checkoutKeyRef = useRef(createIdempotencyKey('chk'));
+  const loadedFeeRefsGymRef = useRef(null);
 
   useEffect(() => {
     if (billingOverview) {
@@ -193,10 +194,12 @@ export default function BillingPage({
   }, [gymId, hasActiveAccess, feeFilterMemberId, feeFilterStatus]);
 
   useEffect(() => {
-    if (!gymId || !hasActiveAccess) return;
+    if (!gymId || !hasActiveAccess || !showFeeForm) return;
+    if (loadedFeeRefsGymRef.current === gymId) return;
+    loadedFeeRefsGymRef.current = gymId;
     loadMembersAndPlans();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gymId, hasActiveAccess]);
+  }, [gymId, hasActiveAccess, showFeeForm]);
 
   async function handleStartBasicCheckout() {
     if (!gymId || paying || verifying) return;
