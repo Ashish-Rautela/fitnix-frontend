@@ -28,7 +28,6 @@ import {
   listMemberPayments,
   loadStoredBillingStatus,
   recordMemberPayment,
-  SAAS_PLANS_FALLBACK,
   saveStoredBillingStatus,
   verifySaasPayment,
   voidMemberPayment,
@@ -50,6 +49,7 @@ import {
   acceptStaffInvite,
   createStaffMember,
   deleteStaffMember,
+  importStaffMembers,
   listMyStaffInvites,
   listStaff,
   updateStaffMember,
@@ -223,22 +223,21 @@ test('gym, staff, and crm endpoints match backend routes and validation', async 
   await deleteLead('tok', 'g2', 'l1', { config: baseConfig, fetchImpl });
 });
 
-test('paymentservice client enforces Premium Coming Soon, zero price exposure, and Idempotency-Key headers', async () => {
-  const premium = SAAS_PLANS_FALLBACK.find((p) => p.planCode === 'PREMIUM');
-  const basic = SAAS_PLANS_FALLBACK.find((p) => p.planCode === 'BASIC');
-  assert.equal(basic.priceInr, 499);
-  assert.equal(premium.comingSoon, true);
-  assert.equal(premium.priceInr, null);
-  assert.equal(premium.amountPaise, null);
-
+test('paymentservice client returns server plans without static fallbacks, blocks Coming Soon checkout, and sends Idempotency-Key headers', async () => {
   await assert.rejects(
     () => createSaasCheckout('tok', 'g1', { planCode: 'PREMIUM' }, { config: baseConfig }),
     (err) => err instanceof AuthError && err.code === 'PLAN_COMING_SOON'
   );
 
+  const serverPlans = [
+    { planCode: 'BASIC', name: 'Basic', priceInr: 1, purchasable: true, comingSoon: false },
+    { planCode: 'PREMIUM', name: 'Premium', priceInr: null, comingSoon: true, purchasable: false },
+  ];
+
   const { calls, fetchImpl } = mockFetch([
-    { body: { success: true, data: { plans: [{ planCode: 'BASIC', priceInr: 1, purchasable: true }, { planCode: 'PREMIUM', priceInr: null, comingSoon: true, purchasable: false }] } } },
-    { body: { success: true, data: { subscription: { hasActiveAccess: false }, plans: SAAS_PLANS_FALLBACK } } },
+    { body: { success: true, data: { plans: serverPlans } } },
+    { body: { success: true, data: {} } },
+    { body: { success: true, data: { subscription: { hasActiveAccess: false }, plans: serverPlans } } },
     { status: 201, body: { success: true, data: { checkout: { checkoutId: 'c1', razorpayOrderId: 'order_1' } } } },
     { body: { success: true, data: { subscription: { hasActiveAccess: true, status: 'ACTIVE' } } } },
     { body: { success: true, data: { subscription: { status: 'CANCELLED', hasActiveAccess: true } } } },
@@ -251,8 +250,12 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
   assert.equal(pubPlans[0].priceInr, 1);
   assert.equal(pubPlans[1].priceInr, null);
 
+  const emptyPlans = await getPublicPlans({ config: baseConfig, fetchImpl });
+  assert.deepEqual(emptyPlans, []);
+
   const ov = await getBillingOverview('tok', 'g1', { config: baseConfig, fetchImpl });
   assert.equal(ov.subscription.hasActiveAccess, false);
+  assert.equal(ov.plans[0].priceInr, 1);
 
   const chk = await createSaasCheckout(
     'tok',
@@ -261,7 +264,7 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(chk.checkout.razorpayOrderId, 'order_1');
-  assert.equal(calls[2].init.headers['Idempotency-Key'], 'idem-checkout-001');
+  assert.equal(calls[3].init.headers['Idempotency-Key'], 'idem-checkout-001');
 
   const ver = await verifySaasPayment(
     'tok',
@@ -271,10 +274,10 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(ver.subscription.hasActiveAccess, true);
-  assert.equal(calls[3].init.headers['Idempotency-Key'], 'idem-verify-001');
+  assert.equal(calls[4].init.headers['Idempotency-Key'], 'idem-verify-001');
 
   await cancelSaasSubscription('tok', 'g1', { idempotencyKey: 'idem-cancel-001' }, { config: baseConfig, fetchImpl });
-  assert.equal(calls[4].init.headers['Idempotency-Key'], 'idem-cancel-001');
+  assert.equal(calls[5].init.headers['Idempotency-Key'], 'idem-cancel-001');
 
   const rec = await recordMemberPayment(
     'tok',
@@ -284,7 +287,7 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(rec.payment.paymentId, 'mp1');
-  assert.equal(calls[5].init.headers['Idempotency-Key'], 'idem-mpay-001');
+  assert.equal(calls[6].init.headers['Idempotency-Key'], 'idem-mpay-001');
 
   const ledger = await listMemberPayments('tok', 'g1', { memberId: 'm1' }, { config: baseConfig, fetchImpl });
   assert.equal(ledger.summary.collectedTotal, 1500);
@@ -297,7 +300,7 @@ test('paymentservice client enforces Premium Coming Soon, zero price exposure, a
     { config: baseConfig, fetchImpl }
   );
   assert.equal(voided.payment.status, 'VOIDED');
-  assert.equal(calls[7].init.headers['Idempotency-Key'], 'idem-void-001');
+  assert.equal(calls[8].init.headers['Idempotency-Key'], 'idem-void-001');
 });
 
 test('payment client hides internal gateway secret configuration messages', async () => {
@@ -447,4 +450,65 @@ test('apiRequest coalesces identical concurrent GET calls without signal and iso
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('importStaffMembers validates batch rows and calls POST /gyms/{gymId}/staff/import', async () => {
+  const { calls, fetchImpl } = mockFetch([
+    {
+      body: {
+        success: true,
+        data: { createdCount: 1, skippedCount: 0, failedCount: 0, staff: [{ staffId: 's1' }] },
+      },
+    },
+  ]);
+
+  const res = await importStaffMembers(
+    'tok-1',
+    'g1',
+    {
+      skipDuplicates: true,
+      staff: [
+        {
+          rowIndex: 2,
+          fullName: 'Vikram Singh',
+          phone: '9876543210',
+          role: 'trainer',
+          email: 'VIKRAM@FIT.COM',
+          salary: '25000',
+        },
+        {
+          rowIndex: 3,
+          fullName: 'Maya Nair',
+          phone: '9876543211',
+          role: 'staff',
+          grantAccess: false,
+        },
+      ],
+    },
+    { config: baseConfig, fetchImpl }
+  );
+
+  assert.equal(res.createdCount, 1);
+  assert.equal(calls[0].url, 'https://api.example.com/gyms/g1/staff/import');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    staff: [
+      {
+        rowIndex: 2,
+        fullName: 'Vikram Singh',
+        phone: '9876543210',
+        role: 'TRAINER',
+        email: 'vikram@fit.com',
+        salary: 25000,
+      },
+      {
+        rowIndex: 3,
+        fullName: 'Maya Nair',
+        phone: '9876543211',
+        role: 'STAFF',
+        grantAccess: false,
+      },
+    ],
+    skipDuplicates: true,
+  });
 });

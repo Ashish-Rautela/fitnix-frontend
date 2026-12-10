@@ -479,16 +479,24 @@ export default function AccountPage({
               </p>
               <p className="mt-1.5 text-lg font-semibold text-white">
                 {billingOverview?.subscription?.hasActiveAccess
-                  ? `Basic (${formatInr(billingOverview?.subscription?.amountInr ?? 499)}/mo)`
+                  ? (() => {
+                      const amt =
+                        billingOverview?.subscription?.amountInr ??
+                        billingOverview?.plans?.find((p) => p.planCode === 'BASIC')?.priceInr ??
+                        null;
+                      return amt != null ? `Basic (${formatInr(amt)}/mo)` : 'Basic';
+                    })()
                   : 'Upgrade Needed'}
               </p>
               <div className="mt-1 flex items-center gap-2 text-xs text-zinc-300">
                 <span>
                   {billingOverview?.subscription?.hasActiveAccess
                     ? 'Active'
-                    : `Basic ${formatInr(
-                        billingOverview?.plans?.find((p) => p.planCode === 'BASIC')?.priceInr ?? 499
-                      )}/mo`}
+                    : (() => {
+                        const basicPrice =
+                          billingOverview?.plans?.find((p) => p.planCode === 'BASIC')?.priceInr ?? null;
+                        return basicPrice != null ? `Basic ${formatInr(basicPrice)}/mo` : 'View plans';
+                      })()}
                 </span>
                 {onOpenBilling && (
                   <button

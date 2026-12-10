@@ -18,7 +18,7 @@ import {
   UsersIcon,
   WalletIcon,
 } from '../components/Icons.jsx';
-import { getPublicPlans, SAAS_PLANS_FALLBACK } from '../api/payments.js';
+import { getPublicPlans } from '../api/payments.js';
 import { DeadliftMark, GlowCard } from '../components/ui.jsx';
 import SubscriptionPlansGrid from '../components/SubscriptionPlansGrid.jsx';
 
@@ -391,21 +391,34 @@ export default function HomePage({ onNavigate }) {
     activeTab === 'gym' ? 'md:grid-cols-3' : 'md:grid-cols-2';
   const defaultServiceId =
     visibleServices[Math.floor((visibleServices.length - 1) / 2)]?.id;
-  const [publicPlans, setPublicPlans] = useState(SAAS_PLANS_FALLBACK);
+  const [publicPlans, setPublicPlans] = useState([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState('');
+  const mountedRef = useRef(true);
+
+  async function loadPublicPlans({ bypassCache = false } = {}) {
+    setPlansLoading(true);
+    setPlansError('');
+    try {
+      const plans = await getPublicPlans(bypassCache ? { bypassCache: true } : {});
+      if (!mountedRef.current) return;
+      setPublicPlans(Array.isArray(plans) ? plans : []);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setPublicPlans([]);
+      setPlansError(err?.message || 'Unable to load subscription plans from the server right now.');
+    } finally {
+      if (mountedRef.current) {
+        setPlansLoading(false);
+      }
+    }
+  }
 
   useEffect(() => {
-    let active = true;
-    getPublicPlans()
-      .then((plans) => {
-        if (active && Array.isArray(plans) && plans.length > 0) {
-          setPublicPlans(plans);
-        }
-      })
-      .catch(() => {
-        // Keep static fallback cleanly if backend URL is unset or offline
-      });
+    mountedRef.current = true;
+    loadPublicPlans();
     return () => {
-      active = false;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -744,7 +757,7 @@ export default function HomePage({ onNavigate }) {
         </div>
       </section>
 
-      {/* PRICING: Transparent Rs. 499 Basic + Coming Soon Premium (no price displayed) */}
+      {/* PRICING: Live plans loaded from backend /billing/plans */}
       <section id="pricing" className="border-t border-white/10 bg-[#050507] px-4 py-14 sm:px-5 sm:py-20">
         <div className="mx-auto max-w-5xl space-y-8">
           <Reveal>
@@ -756,7 +769,7 @@ export default function HomePage({ onNavigate }) {
                 Simple plans, built to scale cleanly
               </h2>
               <p className="mt-2.5 text-sm text-zinc-400 sm:text-lg">
-                Start running every core gym workflow today on Basic, with WhatsApp automation arriving soon in Premium.
+                Start running every core gym workflow today, with growth automation arriving soon.
               </p>
             </div>
           </Reveal>
@@ -764,6 +777,9 @@ export default function HomePage({ onNavigate }) {
           <Reveal delayMs={90}>
             <SubscriptionPlansGrid
               plans={publicPlans}
+              loading={plansLoading}
+              error={plansError}
+              onRetry={() => loadPublicPlans({ bypassCache: true })}
               mode="marketing"
               onSelectBasic={() => onNavigate('register')}
             />

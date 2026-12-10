@@ -455,7 +455,7 @@ export default function App() {
       isGatedPage && activeGym?.gymId && (showBillingLoading || showBillingError || (billingReadyForActiveGym && billingState.data && !hasActiveSubscription))
     );
     const basicPlan = billingState.data?.plans?.find((p) => p.planCode === 'BASIC');
-    const basicPriceInr = basicPlan?.priceInr ?? 499;
+    const basicPriceInr = basicPlan?.priceInr ?? null;
     const canManageBilling =
       billingState.data?.canManageBilling ??
       (activeGym?.role === 'OWNER' || activeGym?.role === 'ADMIN');

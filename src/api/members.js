@@ -312,6 +312,37 @@ export async function createMember(idToken, gymId, form, options = {}) {
   return data?.member;
 }
 
+export async function importMembers(
+  idToken,
+  gymId,
+  { members, skipDuplicates = true } = {},
+  options = {}
+) {
+  assertAuthAndGym(idToken, gymId);
+  if (!Array.isArray(members) || members.length === 0) {
+    throw new AuthError('Provide at least one member row to import.', { code: 'INVALID_INPUT' });
+  }
+  if (members.length > 100) {
+    throw new AuthError('Import batches cannot exceed 100 members per request.', {
+      code: 'INVALID_INPUT',
+    });
+  }
+  const normalizedMembers = members.map((item) => {
+    const built = buildCreateMemberPayload(item);
+    return Number.isInteger(item?.rowIndex) ? { ...built, rowIndex: item.rowIndex } : built;
+  });
+  const { data } = await membersRequest(`/gyms/${encodeURIComponent(gymId)}/members/import`, {
+    method: 'POST',
+    token: idToken,
+    body: {
+      members: normalizedMembers,
+      skipDuplicates: Boolean(skipDuplicates),
+    },
+    ...options,
+  });
+  return data;
+}
+
 export async function updateMember(idToken, gymId, memberId, form, options = {}) {
   assertAuthAndGym(idToken, gymId);
   const payload = buildUpdateMemberPayload(form);

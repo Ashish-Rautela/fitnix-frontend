@@ -86,48 +86,6 @@ export const PAYMENT_TYPES = [
 ];
 export const PAYMENT_STATUSES = ['CAPTURED', 'VOIDED'];
 
-export const SAAS_PLANS_FALLBACK = [
-  {
-    planCode: 'BASIC',
-    name: 'Basic',
-    tagline: 'Everything your gym needs to operate digitally in one workspace',
-    priceInr: 499,
-    amountPaise: 49900,
-    currency: 'INR',
-    billingPeriodDays: 30,
-    intervalLabel: 'month',
-    purchasable: true,
-    comingSoon: false,
-    badge: 'Most Popular',
-    features: [
-      'Unlimited members, plans & renewal tracking',
-      'Permanent gym QR check-in & manual attendance',
-      'Staff directory, invites & attendance tracking',
-      'CRM leads pipeline & 1-click member conversion',
-      'Business analytics dashboard & member fee ledger',
-    ],
-  },
-  {
-    planCode: 'PREMIUM',
-    name: 'Premium',
-    tagline: 'Automated WhatsApp messaging, branded mobile apps & growth automation',
-    priceInr: null,
-    amountPaise: null,
-    currency: null,
-    billingPeriodDays: null,
-    intervalLabel: null,
-    purchasable: false,
-    comingSoon: true,
-    badge: 'Coming Soon',
-    features: [
-      'WhatsApp Automation (expiry alerts, dues & digital receipts)',
-      'Dedicated Android & iOS Mobile Apps for owners & members',
-      'Automated Lead Follow-ups & Smart Retention Campaigns',
-      'Priority Onboarding & Dedicated Growth Support',
-    ],
-  },
-];
-
 let razorpayScriptPromise = null;
 
 export function createIdempotencyKey(prefix = 'pay') {
@@ -226,8 +184,9 @@ let publicPlansCache = null;
 let publicPlansInflight = null;
 
 export async function getPublicPlans(options = {}) {
-  const { useCache, ...requestOptions } = options;
-  const shouldCache = useCache ?? (!requestOptions.config && !requestOptions.fetchImpl && !requestOptions.signal);
+  const { useCache, bypassCache = false, ...requestOptions } = options;
+  const shouldCache =
+    useCache ?? (!bypassCache && !requestOptions.config && !requestOptions.fetchImpl && !requestOptions.signal);
   if (shouldCache) {
     if (publicPlansCache && Date.now() - publicPlansCache.fetchedAt < PUBLIC_PLANS_CACHE_TTL_MS) {
       return publicPlansCache.plans;
@@ -241,7 +200,7 @@ export async function getPublicPlans(options = {}) {
     method: 'GET',
     ...requestOptions,
   }).then(({ data }) => {
-    const plans = data?.plans || SAAS_PLANS_FALLBACK;
+    const plans = Array.isArray(data?.plans) ? data.plans : [];
     if (shouldCache) {
       publicPlansCache = { plans, fetchedAt: Date.now() };
     }

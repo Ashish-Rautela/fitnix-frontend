@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  buildCreateStaffPayload,
   createStaffMember,
   deleteStaffMember,
   getStaffMember,
+  importStaffMembers,
   listStaff,
   STAFF_EDIT_STATUSES,
   STAFF_ROLES,
@@ -11,6 +13,7 @@ import {
 } from '../api/staff.js';
 import { CheckCircleIcon, ShieldIcon, UserCheckIcon, UsersIcon } from '../components/Icons.jsx';
 import { formatMoney } from '../components/PlansSection.jsx';
+import SpreadsheetImportPanel from '../components/SpreadsheetImportPanel.jsx';
 import {
   Alert,
   Field,
@@ -20,6 +23,11 @@ import {
   secondaryBtnClass,
   StatusBadge,
 } from '../components/ui.jsx';
+import {
+  normalizeBooleanValue,
+  normalizeImportDate,
+  parseSalaryValue,
+} from '../utils/spreadsheetImport.js';
 
 const EMPTY_STAFF_FORM = {
   fullName: '',
@@ -60,6 +68,11 @@ export default function StaffPage({
   });
 
   const [panel, setPanel] = useState(null);
+  const [createMode, setCreateMode] = useState('single');
+  const [importDefaults, setImportDefaults] = useState({
+    role: 'TRAINER',
+    inviteMode: 'AUTO',
+  });
   const [form, setForm] = useState(EMPTY_STAFF_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
@@ -103,6 +116,141 @@ export default function StaffPage({
     fetchStaffList({ append: false, activeFilters: filters });
   }, [gymId, filters]);
 
+  const assignableRoles = useMemo(
+    () => (isOwner ? STAFF_ROLES : STAFF_ROLES.filter((r) => r !== 'ADMIN')),
+    [isOwner]
+  );
+
+  const staffImportFields = useMemo(
+    () => [
+      {
+        key: 'fullName',
+        label: 'Full name',
+        required: true,
+        aliases: ['name', 'staff name', 'employee name', 'trainer name'],
+      },
+      {
+        key: 'phone',
+        label: 'Phone',
+        required: true,
+        aliases: ['phone number', 'mobile', 'mobile no', 'mobile number', 'contact'],
+      },
+      {
+        key: 'role',
+        label: 'Role',
+        required: true,
+        hasFallback: true,
+        aliases: ['designation', 'position', 'job title', 'type'],
+        hint: assignableRoles.join(', '),
+      },
+      {
+        key: 'email',
+        label: 'Email',
+        aliases: ['email address', 'e-mail', 'mail'],
+      },
+      {
+        key: 'specialization',
+        label: 'Specialization',
+        aliases: ['specialisation', 'specialty', 'expertise', 'skills', 'department'],
+      },
+      {
+        key: 'salary',
+        label: 'Monthly salary',
+        aliases: ['pay', 'compensation', 'ctc', 'wage'],
+      },
+      {
+        key: 'joiningDate',
+        label: 'Joining date',
+        aliases: ['join date', 'date of joining', 'doj', 'start date'],
+        hint: 'YYYY-MM-DD, DD/MM/YYYY, or Excel date',
+      },
+      {
+        key: 'grantAccess',
+        label: 'Grant portal access',
+        hasFallback: true,
+        aliases: ['portal access', 'send invite', 'invite', 'access'],
+        hint: 'Yes/No or True/False',
+      },
+    ],
+    [assignableRoles]
+  );
+
+  const mapAndValidateStaffRows = useCallback(
+    ({ rows, mapping }) => {
+      const getVal = (row, key) => {
+        const col = mapping[key];
+        return col !== undefined && col !== '' ? row[Number(col)] || '' : '';
+      };
+
+      const validRows = [];
+      const rowErrors = [];
+      const previewRows = [];
+
+      rows.forEach((rawRow, idx) => {
+        const rowIndex = idx + 2;
+        const rawRole = getVal(rawRow, 'role');
+        const resolvedRole = (rawRole || importDefaults.role || 'TRAINER').trim().toUpperCase();
+        const email = getVal(rawRow, 'email').trim();
+        const rawSalary = getVal(rawRow, 'salary');
+        const salary = parseSalaryValue(rawSalary);
+        const rawGrant = getVal(rawRow, 'grantAccess');
+        const parsedGrant = rawGrant ? normalizeBooleanValue(rawGrant) : undefined;
+        const resolvedGrant =
+          parsedGrant !== undefined
+            ? parsedGrant
+            : importDefaults.inviteMode === 'ALWAYS'
+              ? true
+              : importDefaults.inviteMode === 'NEVER'
+                ? false
+                : Boolean(email);
+
+        const candidate = {
+          rowIndex,
+          fullName: getVal(rawRow, 'fullName'),
+          phone: getVal(rawRow, 'phone'),
+          role: resolvedRole,
+          email,
+          grantAccess: resolvedGrant,
+          specialization: getVal(rawRow, 'specialization'),
+          salary,
+          joiningDate: normalizeImportDate(getVal(rawRow, 'joiningDate')),
+        };
+
+        const previewValues = {
+          fullName: candidate.fullName,
+          phone: candidate.phone,
+          role: candidate.role,
+          email: candidate.email,
+          specialization: candidate.specialization,
+        };
+
+        let rowError = '';
+        if (resolvedRole === 'ADMIN' && !isOwner) {
+          rowError = 'Only the gym owner can add ADMIN staff';
+        } else if (rawGrant && parsedGrant === undefined) {
+          rowError = `Invalid Grant portal access value "${rawGrant}" (use Yes/No)`;
+        } else {
+          try {
+            const validated = buildCreateStaffPayload(candidate);
+            validRows.push({ ...validated, rowIndex });
+          } catch (err) {
+            rowError = err?.message || 'Invalid staff row';
+          }
+        }
+
+        if (rowError) {
+          rowErrors.push({ rowIndex, message: rowError });
+        }
+        if (previewRows.length < 8) {
+          previewRows.push({ rowIndex, values: previewValues, error: rowError });
+        }
+      });
+
+      return { validRows, rowErrors, previewRows };
+    },
+    [importDefaults, isOwner]
+  );
+
   if (!gymId) {
     return (
       <div className="rounded-2xl border border-white/12 bg-[#111116] p-6">
@@ -111,14 +259,58 @@ export default function StaffPage({
     );
   }
 
-  const assignableRoles = isOwner ? STAFF_ROLES : STAFF_ROLES.filter((r) => r !== 'ADMIN');
-
-  function openCreate() {
+  function openCreate(mode = 'single') {
     setError('');
     setNotice('');
     setConfirmRemoveId('');
     setForm(EMPTY_STAFF_FORM);
+    setImportDefaults({ role: 'TRAINER', inviteMode: 'AUTO' });
+    setCreateMode(mode === 'import' ? 'import' : 'single');
     setPanel({ type: 'create' });
+  }
+
+  async function handleImportStaffBatch(validRows, { skipDuplicates, onProgress }) {
+    setError('');
+    setNotice('');
+    const BATCH_SIZE = 50;
+    const totalBatches = Math.ceil(validRows.length / BATCH_SIZE);
+    let createdCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    const allErrors = [];
+
+    for (let i = 0; i < totalBatches; i += 1) {
+      const chunk = validRows.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+      onProgress?.(`Importing batch ${i + 1} of ${totalBatches}…`);
+      try {
+        const res = await importStaffMembers(idToken, gymId, { staff: chunk, skipDuplicates });
+        createdCount += res?.createdCount || 0;
+        skippedCount += res?.skippedCount || 0;
+        failedCount += res?.failedCount || 0;
+        if (Array.isArray(res?.errors)) {
+          allErrors.push(...res.errors);
+        }
+      } catch (err) {
+        if (err?.status === 401) {
+          onSessionExpired();
+          return null;
+        }
+        throw err;
+      }
+    }
+
+    if (createdCount > 0) {
+      await fetchStaffList({ append: false, activeFilters: filters });
+    }
+    setNotice(
+      `Imported ${createdCount} staff member${createdCount === 1 ? '' : 's'}${
+        skippedCount ? `, skipped ${skippedCount} duplicate(s)` : ''
+      }${failedCount ? `, ${failedCount} failed` : ''}.`
+    );
+    if (failedCount === 0) {
+      setPanel(null);
+    }
+    return { createdCount, skippedCount, failedCount, errors: allErrors };
   }
 
   function openEdit(member) {
@@ -299,9 +491,14 @@ export default function StaffPage({
             {loading ? 'Refreshing...' : 'Refresh'}
           </button>
           {canManage && (
-            <button type="button" onClick={openCreate} className={primaryBtnClass}>
-              Add staff
-            </button>
+            <>
+              <button type="button" onClick={() => openCreate('import')} className={secondaryBtnClass}>
+                Import CSV / Excel
+              </button>
+              <button type="button" onClick={() => openCreate('single')} className={primaryBtnClass}>
+                Add staff
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -389,15 +586,134 @@ export default function StaffPage({
         </section>
       )}
 
-      {(panel?.type === 'create' || panel?.type === 'edit') && (
+      {panel?.type === 'create' && createMode === 'import' ? (
+        <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-sm font-semibold text-white">Add staff members</h2>
+              <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#16161C] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCreateMode('single')}
+                  className="rounded-full px-3 py-1 font-medium text-zinc-400 hover:text-white"
+                >
+                  Single staff
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateMode('import')}
+                  className="rounded-full bg-[#F25E18] px-3 py-1 font-medium text-white"
+                >
+                  Upload CSV / Excel
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPanel(null)}
+              className="text-xs text-zinc-400 hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <SpreadsheetImportPanel
+            entityLabel="staff"
+            singularLabel="staff member"
+            fields={staffImportFields}
+            sampleFileName="deadlift-staff-template.csv"
+            sampleHeaders={[
+              'Full Name',
+              'Phone',
+              'Role',
+              'Email',
+              'Specialization',
+              'Monthly Salary',
+              'Joining Date',
+            ]}
+            sampleRows={[
+              [
+                'Vikram Singh',
+                '+91 98765 01234',
+                'TRAINER',
+                'vikram@example.com',
+                'Strength & Conditioning',
+                '25000',
+                '2026-12-10',
+              ],
+            ]}
+            mapAndValidateRows={mapAndValidateStaffRows}
+            onImportRecords={handleImportStaffBatch}
+            onCancel={() => setPanel(null)}
+            renderDefaults={() => (
+              <div className="rounded-xl border border-white/10 bg-[#16161C] p-3.5 space-y-3">
+                <p className="text-xs font-medium text-zinc-300">
+                  Default settings when columns are blank or unmapped
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field id="import-staff-role" label="Default role">
+                    <select
+                      id="import-staff-role"
+                      value={importDefaults.role}
+                      onChange={(e) => setImportDefaults((p) => ({ ...p, role: e.target.value }))}
+                      className={inputClass}
+                    >
+                      {assignableRoles.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  <Field id="import-staff-invite-mode" label="Portal invite policy">
+                    <select
+                      id="import-staff-invite-mode"
+                      value={importDefaults.inviteMode}
+                      onChange={(e) =>
+                        setImportDefaults((p) => ({ ...p, inviteMode: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="AUTO">Send invite when Email is present (auto)</option>
+                      <option value="ALWAYS">Require Email &amp; invite all rows</option>
+                      <option value="NEVER">Directory only (no portal invites)</option>
+                    </select>
+                  </Field>
+                </div>
+              </div>
+            )}
+          />
+        </section>
+      ) : (panel?.type === 'create' || panel?.type === 'edit') && (
         <form
           onSubmit={handleSave}
           className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5"
         >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">
-              {panel.type === 'create' ? 'Add staff member' : `Edit ${panel.member.fullName}`}
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-sm font-semibold text-white">
+                {panel.type === 'create' ? 'Add staff member' : `Edit ${panel.member.fullName}`}
+              </h2>
+              {panel.type === 'create' && (
+                <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#16161C] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setCreateMode('single')}
+                    className="rounded-full bg-[#F25E18] px-3 py-1 font-medium text-white"
+                  >
+                    Single staff
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateMode('import')}
+                    className="rounded-full px-3 py-1 font-medium text-zinc-400 hover:text-white"
+                  >
+                    Upload CSV / Excel
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => setPanel(null)}

@@ -12,7 +12,6 @@ import {
   PAYMENT_STATUSES,
   PAYMENT_TYPES,
   recordMemberPayment,
-  SAAS_PLANS_FALLBACK,
   verifySaasPayment,
   voidMemberPayment,
 } from '../api/payments.js';
@@ -201,16 +200,21 @@ export default function BillingPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gymId, hasActiveAccess, showFeeForm]);
 
-  async function handleStartBasicCheckout() {
+  async function handleStartBasicCheckout(selectedPlan = null) {
     if (!gymId || paying || verifying) return;
     setError('');
     setNotice('');
     setPaying(true);
 
+    const planCode = selectedPlan?.planCode || 'BASIC';
+    const planPrice = selectedPlan?.priceInr ?? basicPriceInr;
+    const planName = selectedPlan?.name || 'Basic';
+    const intervalLabel = selectedPlan?.intervalLabel || 'month';
+
     try {
       const [{ checkout }, Razorpay] = await Promise.all([
         createSaasCheckout(idToken, gymId, {
-          planCode: 'BASIC',
+          planCode,
           billingType: 'AUTO',
           idempotencyKey: checkoutKeyRef.current,
         }),
@@ -220,7 +224,9 @@ export default function BillingPage({
       const rzpOptions = {
         key: checkout.keyId,
         name: 'Deadlift',
-        description: checkout.description || `Deadlift Basic Plan (${formatInr(basicPriceInr)}/month)`,
+        description:
+          checkout.description ||
+          `Deadlift ${planName} Plan${planPrice != null ? ` (${formatInr(planPrice)}/${intervalLabel})` : ''}`,
         ...(checkout.mode === 'SUBSCRIPTION'
           ? { subscription_id: checkout.razorpaySubscriptionId }
           : {
@@ -400,9 +406,9 @@ export default function BillingPage({
 
   const sub = overview?.subscription;
   const saasPayments = overview?.payments || [];
-  const catalogPlans = overview?.plans || SAAS_PLANS_FALLBACK;
-  const basicCatalogPlan = catalogPlans.find((p) => p.planCode === 'BASIC') || SAAS_PLANS_FALLBACK[0];
-  const basicPriceInr = basicCatalogPlan?.priceInr ?? 499;
+  const catalogPlans = Array.isArray(overview?.plans) ? overview.plans : [];
+  const basicCatalogPlan = catalogPlans.find((p) => p.planCode === 'BASIC') || null;
+  const basicPriceInr = basicCatalogPlan?.priceInr ?? null;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -419,7 +425,7 @@ export default function BillingPage({
             {activeGym?.gymName}
             {sub?.hasActiveAccess && sub?.currentPeriodEnd
               ? ` · Basic active through ${formatDateLabel(sub.currentPeriodEnd)}`
-              : ` · Purchase Basic (${formatInr(basicPriceInr)}/mo) to unlock Dashboard, Members, Attendance, and Staff`}
+              : ` · Purchase Basic${basicPriceInr != null ? ` (${formatInr(basicPriceInr)}/mo)` : ''} to unlock Dashboard, Members, Attendance, and Staff`}
           </p>
         </div>
 
@@ -488,7 +494,9 @@ export default function BillingPage({
           <div>
             <h2 className="text-base font-semibold text-white">Deadlift Platform Plans</h2>
             <p className="text-xs text-zinc-400">
-              Start on Basic at {formatInr(basicPriceInr)}/month. WhatsApp &amp; automation tools launch soon in Premium.
+              {basicPriceInr != null
+                ? `Start on Basic at ${formatInr(basicPriceInr)}/${basicCatalogPlan?.intervalLabel || 'month'}.`
+                : 'Live subscription catalog from Deadlift billing service.'}
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-300">
@@ -499,12 +507,15 @@ export default function BillingPage({
 
         <SubscriptionPlansGrid
           plans={catalogPlans}
+          loading={loadingOverview && !overview}
+          error={!overview && !loadingOverview ? error : ''}
+          onRetry={refreshOverview}
           mode="billing"
           subscription={sub}
           canManageBilling={canManageBilling}
           gatewayConfigured={Boolean(overview?.gatewayConfigured ?? true)}
           busy={paying || verifying}
-          onSelectBasic={handleStartBasicCheckout}
+          onSelectPlan={handleStartBasicCheckout}
         />
       </section>
 
@@ -552,7 +563,7 @@ export default function BillingPage({
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-[#FFB380]">
-                    {formatInr(item.amount ?? 499)}
+                    {formatInr(item.amount)}
                   </p>
                   <p className="text-[11px] text-zinc-400">{formatDateLabel(item.paidAt)}</p>
                 </div>

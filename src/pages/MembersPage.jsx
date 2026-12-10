@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getMemberAttendance } from '../api/attendance.js';
 import {
   archiveMember,
   assignMembershipPlan,
+  buildCreateMemberPayload,
   createMember,
   GENDERS,
   getDefaultMemberPasswordSettings,
   getMember,
+  importMembers,
   listMembers,
   listPlans,
   MEMBERSHIP_STATUSES,
@@ -17,6 +19,7 @@ import {
 import AttendanceHeatmap from '../components/AttendanceHeatmap.jsx';
 import { LayersIcon, UserCheckIcon, UsersIcon, WalletIcon } from '../components/Icons.jsx';
 import PlansSection, { formatMoney } from '../components/PlansSection.jsx';
+import SpreadsheetImportPanel from '../components/SpreadsheetImportPanel.jsx';
 import {
   Alert,
   Field,
@@ -28,6 +31,11 @@ import {
   StatusBadge,
 } from '../components/ui.jsx';
 import { SAMPLE_MEMBERS, SAMPLE_PLANS } from '../data/sampleGymData.js';
+import {
+  normalizeBooleanValue,
+  normalizeGenderValue,
+  normalizeImportDate,
+} from '../utils/spreadsheetImport.js';
 
 const MEMBER_WRITE_ROLES = new Set(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
 const MEMBER_ADMIN_ROLES = new Set(['OWNER', 'ADMIN', 'MANAGER']);
@@ -116,6 +124,12 @@ export default function MembersPage({
   });
 
   const [panel, setPanel] = useState(null);
+  const [createMode, setCreateMode] = useState('single');
+  const [importDefaults, setImportDefaults] = useState({
+    planId: '',
+    startDate: '',
+    allowMultipleCheckins: false,
+  });
   const [form, setForm] = useState(EMPTY_MEMBER_FORM);
   const [assignForm, setAssignForm] = useState({ planId: '', startDate: '', notes: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -224,6 +238,160 @@ export default function MembersPage({
     fetchMembers({ append: false, activeFilters: filters });
   }, [gymId, filters, sampleMode, sampleMembersStore]);
 
+  const memberImportFields = useMemo(() => {
+    const fields = [
+      {
+        key: 'fullName',
+        label: 'Full name',
+        required: true,
+        aliases: ['name', 'member name', 'member', 'client name', 'first name'],
+      },
+      {
+        key: 'phone',
+        label: 'Phone',
+        required: true,
+        aliases: ['phone number', 'mobile', 'mobile no', 'mobile number', 'contact', 'whatsapp', 'tel'],
+      },
+      {
+        key: 'email',
+        label: 'Email',
+        aliases: ['email address', 'e-mail', 'mail'],
+      },
+      {
+        key: 'gender',
+        label: 'Gender',
+        aliases: ['sex'],
+        hint: 'MALE, FEMALE, or OTHER',
+      },
+      {
+        key: 'dateOfBirth',
+        label: 'Date of birth',
+        aliases: ['dob', 'birth date', 'birthdate', 'birthday'],
+        hint: 'YYYY-MM-DD, DD/MM/YYYY, or Excel date',
+      },
+      {
+        key: 'address',
+        label: 'Address',
+        aliases: ['street', 'location', 'city', 'residence'],
+      },
+      {
+        key: 'emergencyContact',
+        label: 'Emergency contact',
+        aliases: ['emergency', 'emergency phone', 'guardian', 'ice'],
+      },
+      {
+        key: 'notes',
+        label: 'Notes',
+        aliases: ['note', 'remarks', 'comment', 'comments'],
+      },
+      {
+        key: 'planName',
+        label: 'Membership plan',
+        hasFallback: true,
+        aliases: ['plan', 'membership', 'membership plan', 'plan id', 'package'],
+        hint: 'Matches active plan name or ID',
+      },
+      {
+        key: 'startDate',
+        label: 'Plan start date',
+        hasFallback: true,
+        aliases: ['plan start', 'membership start', 'join date', 'valid from'],
+      },
+    ];
+    if (canAdmin) {
+      fields.push({
+        key: 'allowMultipleCheckins',
+        label: 'Multi check-in/day',
+        hasFallback: true,
+        aliases: ['multi checkin', 'multiple checkins', 'allow multiple checkins'],
+        hint: 'Yes/No or True/False',
+      });
+    }
+    return fields;
+  }, [canAdmin]);
+
+  const mapAndValidateMemberRows = useCallback(
+    ({ rows, mapping }) => {
+      const planByKey = new Map();
+      for (const p of activePlans) {
+        if (p.planId) planByKey.set(String(p.planId).trim().toLowerCase(), p);
+        if (p.name) planByKey.set(String(p.name).trim().toLowerCase(), p);
+      }
+
+      const getVal = (row, key) => {
+        const col = mapping[key];
+        return col !== undefined && col !== '' ? row[Number(col)] || '' : '';
+      };
+
+      const validRows = [];
+      const rowErrors = [];
+      const previewRows = [];
+
+      rows.forEach((rawRow, idx) => {
+        const rowIndex = idx + 2;
+        const rawPlan = getVal(rawRow, 'planName');
+        const matchedPlan = rawPlan ? planByKey.get(rawPlan.trim().toLowerCase()) || null : null;
+        const resolvedPlanId = rawPlan ? matchedPlan?.planId || '' : importDefaults.planId || '';
+        const rawStart = getVal(rawRow, 'startDate');
+        const resolvedStart = resolvedPlanId
+          ? normalizeImportDate(rawStart) || importDefaults.startDate || ''
+          : '';
+        const rawMulti = canAdmin ? getVal(rawRow, 'allowMultipleCheckins') : '';
+        const parsedMulti = canAdmin
+          ? normalizeBooleanValue(rawMulti) ?? Boolean(importDefaults.allowMultipleCheckins)
+          : undefined;
+
+        const candidate = {
+          rowIndex,
+          fullName: getVal(rawRow, 'fullName'),
+          phone: getVal(rawRow, 'phone'),
+          email: getVal(rawRow, 'email'),
+          gender: normalizeGenderValue(getVal(rawRow, 'gender')),
+          dateOfBirth: normalizeImportDate(getVal(rawRow, 'dateOfBirth')),
+          address: getVal(rawRow, 'address'),
+          emergencyContact: getVal(rawRow, 'emergencyContact'),
+          notes: getVal(rawRow, 'notes'),
+          planId: resolvedPlanId,
+          startDate: resolvedStart,
+          ...(canAdmin ? { allowMultipleCheckins: parsedMulti } : {}),
+        };
+
+        const previewValues = {
+          fullName: candidate.fullName,
+          phone: candidate.phone,
+          email: candidate.email,
+          gender: candidate.gender,
+          dateOfBirth: candidate.dateOfBirth,
+          planName: rawPlan || activePlans.find((p) => p.planId === resolvedPlanId)?.name || '',
+        };
+
+        let rowError = '';
+        if (rawPlan && !matchedPlan) {
+          rowError = `Unknown or inactive plan "${rawPlan}"`;
+        } else if (canAdmin && rawMulti && normalizeBooleanValue(rawMulti) === undefined) {
+          rowError = `Invalid Multi check-in value "${rawMulti}" (use Yes/No)`;
+        } else {
+          try {
+            const validated = buildCreateMemberPayload(candidate);
+            validRows.push({ ...validated, rowIndex });
+          } catch (err) {
+            rowError = err?.message || 'Invalid member row';
+          }
+        }
+
+        if (rowError) {
+          rowErrors.push({ rowIndex, message: rowError });
+        }
+        if (previewRows.length < 8) {
+          previewRows.push({ rowIndex, values: previewValues, error: rowError });
+        }
+      });
+
+      return { validRows, rowErrors, previewRows };
+    },
+    [activePlans, canAdmin, importDefaults]
+  );
+
   function toggleSampleMode(enabled) {
     setError('');
     setNotice('');
@@ -248,13 +416,109 @@ export default function MembersPage({
     setMembers((prev) => prev.map((m) => (m.memberId === updated.memberId ? updated : m)));
   }
 
-  function openCreate() {
+  function openCreate(mode = 'single') {
     setError('');
     setNotice('');
     setConfirmArchiveId('');
     setConfirmResetId('');
     setForm(EMPTY_MEMBER_FORM);
+    setImportDefaults({ planId: '', startDate: '', allowMultipleCheckins: false });
+    setCreateMode(mode === 'import' ? 'import' : 'single');
     setPanel({ type: 'create' });
+  }
+
+  async function handleImportMembersBatch(validRows, { skipDuplicates, onProgress }) {
+    setError('');
+    setNotice('');
+
+    if (sampleMode) {
+      const nowIso = new Date().toISOString();
+      const seenPhones = new Set(
+        sampleMembersStore.map((m) => String(m.phone || '').replace(/\D/g, '').slice(-10)).filter(Boolean)
+      );
+      const added = [];
+      let skippedCount = 0;
+
+      for (const row of validRows) {
+        const phoneKey = String(row.phone || '').replace(/\D/g, '').slice(-10);
+        if (skipDuplicates && phoneKey && seenPhones.has(phoneKey)) {
+          skippedCount += 1;
+          continue;
+        }
+        if (phoneKey) seenPhones.add(phoneKey);
+        const chosenPlan = activePlans.find((p) => p.planId === row.planId);
+        const startDate = row.startDate || nowIso.slice(0, 10);
+        added.push({
+          memberId: `sample-${Date.now()}-${added.length + 1}`,
+          fullName: row.fullName,
+          phone: row.phone,
+          email: row.email || null,
+          gender: row.gender || null,
+          dateOfBirth: row.dateOfBirth || null,
+          address: row.address || null,
+          emergencyContact: row.emergencyContact || null,
+          notes: row.notes || null,
+          status: 'ACTIVE',
+          allowMultipleCheckins: canAdmin ? Boolean(row.allowMultipleCheckins) : false,
+          currentPlanId: chosenPlan?.planId || null,
+          currentPlanName: chosenPlan?.name || null,
+          planPrice: chosenPlan?.price ?? null,
+          currency: chosenPlan?.currency || null,
+          membershipStartDate: chosenPlan ? startDate : null,
+          membershipEndDate: chosenPlan ? computeSampleEndDate(startDate, chosenPlan.durationDays) : null,
+          membershipStatus: chosenPlan ? 'ACTIVE' : 'NONE',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+
+      if (added.length > 0) {
+        setSampleMembersStore((prev) => [...added, ...prev]);
+      }
+      setNotice(`Imported ${added.length} sample member${added.length === 1 ? '' : 's'}${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`);
+      setPanel(null);
+      return { createdCount: added.length, skippedCount, failedCount: 0, errors: [] };
+    }
+
+    const BATCH_SIZE = 50;
+    const totalBatches = Math.ceil(validRows.length / BATCH_SIZE);
+    let createdCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    const allErrors = [];
+
+    for (let i = 0; i < totalBatches; i += 1) {
+      const chunk = validRows.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+      onProgress?.(`Importing batch ${i + 1} of ${totalBatches}…`);
+      try {
+        const res = await importMembers(idToken, gymId, { members: chunk, skipDuplicates });
+        createdCount += res?.createdCount || 0;
+        skippedCount += res?.skippedCount || 0;
+        failedCount += res?.failedCount || 0;
+        if (Array.isArray(res?.errors)) {
+          allErrors.push(...res.errors);
+        }
+      } catch (err) {
+        if (err?.status === 401) {
+          onSessionExpired();
+          return null;
+        }
+        throw err;
+      }
+    }
+
+    if (createdCount > 0) {
+      await fetchMembers({ append: false, activeFilters: filters });
+    }
+    setNotice(
+      `Imported ${createdCount} member${createdCount === 1 ? '' : 's'}${
+        skippedCount ? `, skipped ${skippedCount} duplicate(s)` : ''
+      }${failedCount ? `, ${failedCount} failed` : ''}.`
+    );
+    if (failedCount === 0) {
+      setPanel(null);
+    }
+    return { createdCount, skippedCount, failedCount, errors: allErrors };
   }
 
   async function retryMemberAttendance(memberId) {
@@ -820,9 +1084,18 @@ export default function MembersPage({
                 {loading ? 'Refreshing...' : 'Refresh'}
               </button>
               {(canWrite || sampleMode) && (
-                <button type="button" onClick={openCreate} className={primaryBtnClass}>
-                  Add member
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openCreate('import')}
+                    className={secondaryBtnClass}
+                  >
+                    Import CSV / Excel
+                  </button>
+                  <button type="button" onClick={() => openCreate('single')} className={primaryBtnClass}>
+                    Add member
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1083,17 +1356,158 @@ export default function MembersPage({
             </section>
           )}
 
-          {(panel?.type === 'create' || panel?.type === 'edit') && (
+          {panel?.type === 'create' && createMode === 'import' ? (
+            <section className="rounded-2xl border border-white/12 bg-[#111116] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="text-sm font-semibold text-white">Add members</h3>
+                  <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#16161C] p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setCreateMode('single')}
+                      className="rounded-full px-3 py-1 font-medium text-zinc-400 hover:text-white"
+                    >
+                      Single member
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreateMode('import')}
+                      className="rounded-full bg-[#F25E18] px-3 py-1 font-medium text-white"
+                    >
+                      Upload CSV / Excel
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPanel(null)}
+                  className="text-xs text-zinc-400 hover:text-white"
+                >
+                  Cancel
+                </button>
+              </div>
+
+              <SpreadsheetImportPanel
+                entityLabel="members"
+                singularLabel="member"
+                fields={memberImportFields}
+                sampleFileName="deadlift-members-template.csv"
+                sampleHeaders={[
+                  'Full Name',
+                  'Phone',
+                  'Email',
+                  'Gender',
+                  'Date of Birth',
+                  'Address',
+                  'Emergency Contact',
+                  'Notes',
+                  'Membership Plan',
+                  'Start Date',
+                ]}
+                sampleRows={[
+                  [
+                    'Aarav Sharma',
+                    '+91 98765 43210',
+                    'aarav@example.com',
+                    'MALE',
+                    '1998-05-12',
+                    'Indiranagar, Bengaluru',
+                    'Priya Sharma 9876500000',
+                    'Morning batch',
+                    activePlans[0]?.name || '',
+                    '2026-12-10',
+                  ],
+                ]}
+                mapAndValidateRows={mapAndValidateMemberRows}
+                onImportRecords={handleImportMembersBatch}
+                onCancel={() => setPanel(null)}
+                renderDefaults={() => (
+                  <div className="rounded-xl border border-white/10 bg-[#16161C] p-3.5 space-y-3">
+                    <p className="text-xs font-medium text-zinc-300">
+                      Default values when a file column is blank or unmapped
+                    </p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field id="import-member-plan" label="Default initial plan (optional)">
+                        <select
+                          id="import-member-plan"
+                          value={importDefaults.planId}
+                          onChange={(e) =>
+                            setImportDefaults((p) => ({ ...p, planId: e.target.value }))
+                          }
+                          className={inputClass}
+                        >
+                          <option value="">No plan</option>
+                          {activePlans.map((plan) => (
+                            <option key={plan.planId} value={plan.planId}>
+                              {formatPlanOption(plan)}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      <Field id="import-member-start" label="Default plan start date">
+                        <input
+                          id="import-member-start"
+                          type="date"
+                          value={importDefaults.startDate}
+                          onChange={(e) =>
+                            setImportDefaults((p) => ({ ...p, startDate: e.target.value }))
+                          }
+                          className={inputClass}
+                        />
+                      </Field>
+                    </div>
+                    {canAdmin && (
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                        <input
+                          type="checkbox"
+                          checked={importDefaults.allowMultipleCheckins}
+                          onChange={(e) =>
+                            setImportDefaults((p) => ({
+                              ...p,
+                              allowMultipleCheckins: e.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 rounded border-white/25 bg-[#16161C] accent-[#F25E18]"
+                        />
+                        Allow multiple check-ins per day by default
+                      </label>
+                    )}
+                  </div>
+                )}
+              />
+            </section>
+          ) : (panel?.type === 'create' || panel?.type === 'edit') && (
             <form
               onSubmit={handleSaveMember}
               className="rounded-2xl border border-white/12 bg-[#111116] p-5 space-y-4"
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white">
-                  {panel.type === 'create'
-                    ? 'Add member'
-                    : `Edit ${panel.member.fullName}`}
-                </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="text-sm font-semibold text-white">
+                    {panel.type === 'create'
+                      ? 'Add member'
+                      : `Edit ${panel.member.fullName}`}
+                  </h3>
+                  {panel.type === 'create' && (
+                    <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#16161C] p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setCreateMode('single')}
+                        className="rounded-full bg-[#F25E18] px-3 py-1 font-medium text-white"
+                      >
+                        Single member
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCreateMode('import')}
+                        className="rounded-full px-3 py-1 font-medium text-zinc-400 hover:text-white"
+                      >
+                        Upload CSV / Excel
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setPanel(null)}

@@ -28,7 +28,7 @@ const PAGE_DETAILS = {
 export default function LockedFeatureOverlay({
   page,
   activeGym,
-  basicPriceInr = 499,
+  basicPriceInr = null,
   canManageBilling = true,
   loading = false,
   error = '',
@@ -40,6 +40,10 @@ export default function LockedFeatureOverlay({
     subtitle: 'Gym operations workspace',
     kpis: ['Overview', 'Activity', 'Records', 'Status'],
   };
+  const priceText =
+    basicPriceInr !== null && basicPriceInr !== undefined && !Number.isNaN(Number(basicPriceInr))
+      ? ` (${formatInr(basicPriceInr)}/month)`
+      : '';
 
   return (
     <div className="relative min-h-[30rem] overflow-hidden rounded-3xl border border-white/10 bg-[#09090D]">
@@ -106,7 +110,7 @@ export default function LockedFeatureOverlay({
             <p className="mt-2 text-sm leading-relaxed text-zinc-300">
               {loading
                 ? `Verifying active subscription for ${activeGym?.gymName || 'your gym'}.`
-                : `Purchase the Deadlift Basic plan (${formatInr(basicPriceInr)}/month) on the Billing & Payments page to unlock ${meta.title} for ${activeGym?.gymName || 'this gym'}.`}
+                : `Purchase the Deadlift Basic plan${priceText} on the Billing & Payments page to unlock ${meta.title} for ${activeGym?.gymName || 'this gym'}.`}
             </p>
 
             {!loading && !canManageBilling && (

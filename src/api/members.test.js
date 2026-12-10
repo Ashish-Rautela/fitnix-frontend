@@ -13,6 +13,7 @@ import {
   createPlan,
   deactivatePlan,
   getMember,
+  importMembers,
   listMembers,
   listPlans,
   normalizePlanFeatures,
@@ -251,4 +252,38 @@ test('plan endpoints match backend routes and methods', async () => {
   const deactivated = await deactivatePlan('id-jwt', 'g1', 'p2', { config: baseConfig, fetchImpl });
   assert.equal(deactivated.status, 'INACTIVE');
   assert.equal(calls[3].init.method, 'DELETE');
+});
+
+test('importMembers validates batch size, normalizes rows, and calls POST /members/import', async () => {
+  await assert.rejects(
+    () => importMembers('id-jwt', 'g1', { members: [] }),
+    (err) => err instanceof AuthError && err.code === 'INVALID_INPUT'
+  );
+
+  const { calls, fetchImpl } = mockFetch([
+    {
+      body: {
+        success: true,
+        data: { createdCount: 1, skippedCount: 0, failedCount: 0, members: [{ memberId: 'm1' }] },
+      },
+    },
+  ]);
+
+  const res = await importMembers(
+    'id-jwt',
+    'g 1',
+    {
+      skipDuplicates: true,
+      members: [{ rowIndex: 2, fullName: '  Aarav Sharma ', phone: '+91 98765 43210', gender: 'male' }],
+    },
+    { config: baseConfig, fetchImpl }
+  );
+
+  assert.equal(res.createdCount, 1);
+  assert.equal(calls[0].url, 'https://api.example.com/gyms/g%201/members/import');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    members: [{ rowIndex: 2, fullName: 'Aarav Sharma', phone: '+91 98765 43210', gender: 'MALE' }],
+    skipDuplicates: true,
+  });
 });

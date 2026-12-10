@@ -178,6 +178,37 @@ export async function createStaffMember(idToken, gymId, form, options = {}) {
   return data;
 }
 
+export async function importStaffMembers(
+  idToken,
+  gymId,
+  { staff, skipDuplicates = true } = {},
+  options = {}
+) {
+  assertAuthAndGym(idToken, gymId);
+  if (!Array.isArray(staff) || staff.length === 0) {
+    throw new AuthError('Provide at least one staff row to import.', { code: 'INVALID_INPUT' });
+  }
+  if (staff.length > 100) {
+    throw new AuthError('Import batches cannot exceed 100 staff records per request.', {
+      code: 'INVALID_INPUT',
+    });
+  }
+  const normalizedStaff = staff.map((item) => {
+    const built = buildCreateStaffPayload(item);
+    return Number.isInteger(item?.rowIndex) ? { ...built, rowIndex: item.rowIndex } : built;
+  });
+  const { data } = await staffRequest(`/gyms/${encodeURIComponent(trimStr(gymId))}/staff/import`, {
+    method: 'POST',
+    token: idToken,
+    body: {
+      staff: normalizedStaff,
+      skipDuplicates: Boolean(skipDuplicates),
+    },
+    ...options,
+  });
+  return data;
+}
+
 export async function updateStaffMember(idToken, gymId, staffId, form, options = {}) {
   assertAuthAndGym(idToken, gymId);
   const body = buildUpdateStaffPayload(form);
