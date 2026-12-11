@@ -180,7 +180,7 @@ export default function BillingPage({
 
   useEffect(() => {
     if (!gymId) return;
-    if (!overview) {
+    if (!overview || !overview.gatewayConfigured) {
       refreshOverview();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -263,9 +263,11 @@ export default function BillingPage({
               { idempotencyKey: verifyKey }
             );
             checkoutKeyRef.current = createIdempotencyKey('chk');
-            await refreshOverview();
+            const refreshed = await refreshOverview();
+            const verifiedPrice =
+              refreshed?.plans?.find((p) => p.planCode === planCode)?.priceInr ?? planPrice;
             setNotice(
-              `Payment verified! Deadlift Basic (${formatInr(basicPriceInr)}/mo) is now active and your workspace is unlocked.`
+              `Payment verified! Deadlift ${planName}${verifiedPrice != null ? ` (${formatInr(verifiedPrice)}/${intervalLabel})` : ''} is now active and your workspace is unlocked.`
             );
           } catch (verifyErr) {
             if (verifyErr?.status === 401) {
@@ -285,6 +287,7 @@ export default function BillingPage({
       const rzp = new Razorpay(rzpOptions);
       rzp.on('payment.failed', (resp) => {
         setPaying(false);
+        checkoutKeyRef.current = createIdempotencyKey('chk');
         const msg = resp?.error?.description || 'Payment failed in Razorpay checkout.';
         setError(msg);
       });
@@ -488,6 +491,12 @@ export default function BillingPage({
         </div>
       )}
 
+      {overview?.gatewayConfigured && overview?.gatewayMode === 'TEST' && (
+        <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 px-4 py-3 text-xs text-sky-200">
+          <strong>Razorpay Test Mode active:</strong> Sandbox test keys are connected for testing checkout flows. No real money is charged.
+        </div>
+      )}
+
       {/* Plans Showcase & Checkout */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -501,7 +510,7 @@ export default function BillingPage({
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-300">
             <ShieldIcon className="h-3.5 w-3.5 text-[#FF8A4C]" />
-            Razorpay Secured Payments
+            Razorpay Secured Payments{overview?.gatewayMode === 'TEST' ? ' (Test Mode)' : ''}
           </span>
         </div>
 

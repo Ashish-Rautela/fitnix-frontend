@@ -237,7 +237,7 @@ test('paymentservice client returns server plans without static fallbacks, block
   const { calls, fetchImpl } = mockFetch([
     { body: { success: true, data: { plans: serverPlans } } },
     { body: { success: true, data: {} } },
-    { body: { success: true, data: { subscription: { hasActiveAccess: false }, plans: serverPlans } } },
+    { body: { success: true, data: { subscription: { hasActiveAccess: false }, gatewayConfigured: true, gatewayMode: 'TEST', plans: serverPlans } } },
     { status: 201, body: { success: true, data: { checkout: { checkoutId: 'c1', razorpayOrderId: 'order_1' } } } },
     { body: { success: true, data: { subscription: { hasActiveAccess: true, status: 'ACTIVE' } } } },
     { body: { success: true, data: { subscription: { status: 'CANCELLED', hasActiveAccess: true } } } },
@@ -255,6 +255,7 @@ test('paymentservice client returns server plans without static fallbacks, block
 
   const ov = await getBillingOverview('tok', 'g1', { config: baseConfig, fetchImpl });
   assert.equal(ov.subscription.hasActiveAccess, false);
+  assert.equal(ov.gatewayMode, 'TEST');
   assert.equal(ov.plans[0].priceInr, 1);
 
   const chk = await createSaasCheckout(
