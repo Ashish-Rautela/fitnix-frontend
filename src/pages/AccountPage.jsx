@@ -113,6 +113,7 @@ export default function AccountPage({
   const [settingsForm, setSettingsForm] = useState(() => settingsToForm(null));
   const [createForm, setCreateForm] = useState(emptyCreateGymForm);
   const [saving, setSaving] = useState(false);
+  const [showDefaultPwd, setShowDefaultPwd] = useState(false);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -127,6 +128,12 @@ export default function AccountPage({
     '';
   const canEditGym = activeRole === 'OWNER' || activeRole === 'ADMIN';
   const isOwner = activeRole === 'OWNER';
+  const ownerDefaultPassword =
+    isOwner && gymSettings
+      ? gymSettings.usingCustomDefaultMemberPassword
+        ? gymSettings.defaultMemberPassword ?? null
+        : gymProfile?.gymName || gymSettings.defaultMemberPassword || null
+      : null;
 
   async function loadInvites() {
     try {
@@ -169,6 +176,7 @@ export default function AccountPage({
 
   useEffect(() => {
     setPanel((prev) => (prev === 'create-gym' ? prev : null));
+    setShowDefaultPwd(false);
     loadActiveGymDetail(activeGymId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGymId]);
@@ -273,6 +281,46 @@ export default function AccountPage({
     setPanel('create-gym');
   }
 
+  function renderDefaultPasswordDisplay() {
+    if (!gymSettings) return <span>—</span>;
+    if (!isOwner) {
+      return (
+        <span>
+          {gymSettings.usingCustomDefaultMemberPassword
+            ? 'Custom password configured'
+            : 'Using gym name'}
+        </span>
+      );
+    }
+    if (!ownerDefaultPassword) {
+      return (
+        <span className="text-zinc-300">
+          Custom password set (save via Edit settings once to reveal)
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <code className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-xs text-white">
+          {showDefaultPwd ? ownerDefaultPassword : '••••••••'}
+        </code>
+        <button
+          type="button"
+          onClick={() => setShowDefaultPwd((v) => !v)}
+          aria-label={
+            showDefaultPwd ? 'Hide default member password' : 'Show default member password'
+          }
+          className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          {showDefaultPwd ? 'Hide' : 'Show'}
+        </button>
+        <span className="text-xs text-zinc-400">
+          ({gymSettings.usingCustomDefaultMemberPassword ? 'custom' : 'gym name'})
+        </span>
+      </span>
+    );
+  }
+
   async function handleSaveProfile(event) {
     event.preventDefault();
     if (saving || !activeGymId) return;
@@ -352,7 +400,11 @@ export default function AccountPage({
         onGymSettingsUpdated?.(updatedSettings);
       }
       setPanel(null);
-      setNotice('Saved gym operational settings.');
+      setNotice(
+        payload.defaultMemberPassword !== undefined
+          ? 'Saved gym operational settings. Members who already set a personal password keep theirs until you click Reset portal password in Members → View.'
+          : 'Saved gym operational settings.'
+      );
     } catch (err) {
       if (err?.status === 401) {
         onSessionExpired();
@@ -1009,25 +1061,28 @@ export default function AccountPage({
               </div>
 
               <div className="space-y-2 border-t border-white/10 pt-3">
-                <Field
+                {isOwner && gymSettings && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+                    <span className="text-zinc-400">Currently set password:</span>
+                    {renderDefaultPasswordDisplay()}
+                  </div>
+                )}
+                <PasswordInput
                   id="set-default-member-pwd"
                   label="Custom default member portal password (optional)"
-                  hint="4–128 characters. Leave blank to keep the current setting."
-                >
-                  <PasswordInput
-                    id="set-default-member-pwd"
-                    value={settingsForm.defaultMemberPassword}
-                    onChange={(e) =>
-                      setSettingsForm((p) => ({
-                        ...p,
-                        defaultMemberPassword: e.target.value,
-                        clearDefaultPassword: false,
-                      }))
-                    }
-                    placeholder="Enter new default password"
-                    disabled={settingsForm.clearDefaultPassword}
-                  />
-                </Field>
+                  hint="4–128 characters. Leave blank to keep current. Only affects new, first-login, or reset members."
+                  required={false}
+                  value={settingsForm.defaultMemberPassword}
+                  onChange={(e) =>
+                    setSettingsForm((p) => ({
+                      ...p,
+                      defaultMemberPassword: e.target.value,
+                      clearDefaultPassword: false,
+                    }))
+                  }
+                  placeholder="Enter new default password"
+                  disabled={settingsForm.clearDefaultPassword}
+                />
                 {gymSettings?.usingCustomDefaultMemberPassword && (
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
                     <input
@@ -1108,14 +1163,10 @@ export default function AccountPage({
                   ? `${gymSettings.autoRenewReminderDays} days before expiry`
                   : '—'}
               </p>
-              <p className="text-zinc-200">
-                <span className="text-zinc-400">Member portal default password:</span>{' '}
-                {gymSettings
-                  ? gymSettings.usingCustomDefaultMemberPassword
-                    ? 'Custom password configured'
-                    : 'Using gym name'
-                  : '—'}
-              </p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-200">
+                <span className="text-zinc-400">Member portal default password:</span>
+                {renderDefaultPasswordDisplay()}
+              </div>
             </div>
           </div>
         </section>

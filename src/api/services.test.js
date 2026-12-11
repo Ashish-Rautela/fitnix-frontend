@@ -171,9 +171,9 @@ test('member portal & member password endpoints match backend contracts', async 
 test('gym, staff, and crm endpoints match backend routes and validation', async () => {
   const { calls, fetchImpl } = mockFetch([
     { status: 201, body: { success: true, data: { gym: { gymId: 'g2' }, settings: { checkinMode: 'QR_ONLY' } } } },
-    { body: { success: true, data: { gym: { gymId: 'g2' }, settings: { currency: 'INR' }, role: 'OWNER' } } },
+    { body: { success: true, data: { gym: { gymId: 'g2' }, settings: { currency: 'INR', defaultMemberPassword: 'Branch 2' }, role: 'OWNER' } } },
     { body: { success: true, data: { gym: { gymId: 'g2', gymName: 'Deadlift Pro' } } } },
-    { body: { success: true, data: { settings: { checkinMode: 'MANUAL_ONLY' } } } },
+    { body: { success: true, data: { settings: { checkinMode: 'MANUAL_ONLY', defaultMemberPassword: 'Branch 2' } } } },
     { status: 201, body: { success: true, data: { staff: { staffId: 's1' }, invite: { status: 'PENDING' } } } },
     { body: { success: true, data: { staff: [{ staffId: 's1' }], count: 1 } } },
     { body: { success: true, data: { staff: { staffId: 's1', role: 'MANAGER' } } } },
@@ -194,11 +194,13 @@ test('gym, staff, and crm endpoints match backend routes and validation', async 
   );
   assert.equal(gCreated.gym.gymId, 'g2');
 
-  await getGym('tok', 'g2', { config: baseConfig, fetchImpl });
+  const gymRes = await getGym('tok', 'g2', { config: baseConfig, fetchImpl });
+  assert.equal(gymRes.settings.defaultMemberPassword, 'Branch 2');
   await updateGym('tok', 'g2', { gymName: 'Deadlift Pro', phone: '' }, { config: baseConfig, fetchImpl });
   assert.deepEqual(JSON.parse(calls[2].init.body), { gymName: 'Deadlift Pro', phone: null });
 
-  await updateGymSettings('tok', 'g2', { checkinMode: 'MANUAL_ONLY' }, { config: baseConfig, fetchImpl });
+  const updatedSettings = await updateGymSettings('tok', 'g2', { checkinMode: 'MANUAL_ONLY' }, { config: baseConfig, fetchImpl });
+  assert.equal(updatedSettings.defaultMemberPassword, 'Branch 2');
 
   const sCreated = await createStaffMember(
     'tok',

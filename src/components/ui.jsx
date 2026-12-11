@@ -385,6 +385,10 @@ export function PasswordInput({
   value,
   onChange,
   autoComplete = 'current-password',
+  placeholder = '••••••••',
+  minLength,
+  maxLength,
+  disabled = false,
   hint,
   required = true,
 }) {
@@ -409,9 +413,12 @@ export function PasswordInput({
         type={show ? 'text' : 'password'}
         autoComplete={autoComplete}
         required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+        disabled={disabled}
         value={value}
         onChange={onChange}
-        placeholder="••••••••"
+        placeholder={placeholder}
         className={inputClass}
       />
       {hint && <p className="mt-1 text-xs text-zinc-500">{hint}</p>}

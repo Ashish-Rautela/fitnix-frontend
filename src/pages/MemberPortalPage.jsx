@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { verifyQrCode } from '../api/attendance.js';
 import { isJwtExpired } from '../api/auth.js';
 import {
@@ -80,8 +80,19 @@ export default function MemberPortalPage({
     initialQrParams?.gymId && initialQrParams?.code ? initialQrParams : null
   );
   const [qrInfo, setQrInfo] = useState(null);
-  const [qrVerifyLoading, setQrVerifyLoading] = useState(false);
+  const [qrVerifyLoading, setQrVerifyLoading] = useState(
+    Boolean(initialQrParams?.gymId && initialQrParams?.code)
+  );
   const [qrVerifyError, setQrVerifyError] = useState('');
+  const isMountedRef = useRef(true);
+  const autoCheckInKeyRef = useRef('');
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Login form state
   const [phone, setPhone] = useState('');
@@ -142,6 +153,7 @@ export default function MemberPortalPage({
   }, [qrParams?.gymId, qrParams?.code]);
 
   const handlePortalSignOut = useCallback((message = '') => {
+    autoCheckInKeyRef.current = '';
     saveStoredMemberSession(null);
     setPortalSession(null);
     setProfile(null);
@@ -254,31 +266,92 @@ export default function MemberPortalPage({
     }
   }
 
+  const runQrCheckIn = useCallback(
+    async (codeToSubmit, gymIdToSubmit = undefined, { auto = false } = {}) => {
+      if (!portalSession?.token) return;
+      if (!auto) {
+        setError('');
+        setNotice('');
+        setCheckInResult(null);
+      }
+      setCheckingIn(true);
+      try {
+        const checkIn = await scanQrCheckIn(portalSession.token, {
+          code: codeToSubmit,
+          gymId: gymIdToSubmit,
+        });
+        if (!isMountedRef.current) return;
+        setCheckInResult(checkIn);
+        setManualCode('');
+        setNotice(
+          `${auto ? 'Attendance marked automatically' : 'Checked in'} at ${formatTimeStamp(checkIn?.checkedInAt)} (${checkIn?.date || 'today'}).`
+        );
+        loadPortalData();
+      } catch (err) {
+        if (!isMountedRef.current) return;
+        if (err?.status === 401) {
+          handlePortalSignOut('Session expired. Please sign in again.');
+          return;
+        }
+        if (err?.status === 409 || err?.code === 'ALREADY_CHECKED_IN') {
+          setNotice(err?.message || 'Attendance is already marked for today.');
+          return;
+        }
+        setError(err?.message || 'Unable to complete QR check-in.');
+      } finally {
+        if (isMountedRef.current) {
+          setCheckingIn(false);
+        }
+      }
+    },
+    [portalSession?.token, handlePortalSignOut, loadPortalData]
+  );
+
   async function handleQrCheckIn(codeToSubmit, gymIdToSubmit = undefined) {
     if (checkingIn) return;
-    setError('');
-    setNotice('');
-    setCheckInResult(null);
-    setCheckingIn(true);
-    try {
-      const checkIn = await scanQrCheckIn(portalSession.token, {
-        code: codeToSubmit,
-        gymId: gymIdToSubmit,
-      });
-      setCheckInResult(checkIn);
-      setManualCode('');
-      setNotice(`Checked in at ${formatTimeStamp(checkIn?.checkedInAt)} (${checkIn?.date || 'today'}).`);
-      loadPortalData();
-    } catch (err) {
-      if (err?.status === 401) {
-        handlePortalSignOut('Session expired. Please sign in again.');
-        return;
-      }
-      setError(err?.message || 'Unable to complete QR check-in.');
-    } finally {
-      setCheckingIn(false);
-    }
+    await runQrCheckIn(codeToSubmit, gymIdToSubmit, { auto: false });
   }
+
+  const activeSessionGymId = profile?.gym?.gymId || portalSession?.member?.gymId;
+  const gymMismatch = Boolean(
+    qrParams?.gymId && activeSessionGymId && qrParams.gymId !== activeSessionGymId
+  );
+
+  useEffect(() => {
+    if (
+      !portalSession?.token ||
+      portalSession.mustChangePassword ||
+      showChangePassword ||
+      !qrParams?.gymId ||
+      !qrParams?.code ||
+      qrVerifyLoading ||
+      qrVerifyError ||
+      !qrInfo?.valid ||
+      qrInfo.gymId !== qrParams.gymId ||
+      gymMismatch
+    ) {
+      return;
+    }
+
+    const attemptKey = `${portalSession.token}:${qrParams.gymId}:${qrParams.code}`;
+    if (autoCheckInKeyRef.current === attemptKey) {
+      return;
+    }
+    autoCheckInKeyRef.current = attemptKey;
+    runQrCheckIn(qrParams.code, qrParams.gymId, { auto: true });
+  }, [
+    portalSession?.token,
+    portalSession?.mustChangePassword,
+    showChangePassword,
+    qrParams?.gymId,
+    qrParams?.code,
+    qrVerifyLoading,
+    qrVerifyError,
+    qrInfo?.valid,
+    qrInfo?.gymId,
+    gymMismatch,
+    runQrCheckIn,
+  ]);
 
   function renderQrBanner() {
     if (!qrParams) return null;
@@ -300,7 +373,9 @@ export default function MemberPortalPage({
         ? 'This gym is currently set to manual desk check-ins only.'
         : !qrInfo.valid
           ? 'This QR code is invalid or was rotated. Scan the latest desk standee.'
-          : 'QR standee verified and ready for check-in.';
+          : portalSession?.token
+            ? 'QR standee verified and ready for check-in.'
+            : 'QR standee verified — sign in below to mark attendance automatically.';
 
     return (
       <div
@@ -378,20 +453,16 @@ export default function MemberPortalPage({
             />
           </Field>
 
-          <Field
+          <PasswordInput
             id="member-portal-password"
             label="Password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter password"
             hint="First sign-in? Enter your gym name or the default password provided by your gym."
-          >
-            <PasswordInput
-              id="member-portal-password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-            />
-          </Field>
+          />
 
           {gymChoices.length > 0 && (
             <div className="rounded-xl border border-[#F25E18]/35 bg-[#16161C] p-3 space-y-2">
@@ -458,39 +529,37 @@ export default function MemberPortalPage({
       >
         <Alert type="error">{error}</Alert>
         <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
-          <Field id="member-cur-pwd" label="Current password">
-            <PasswordInput
-              id="member-cur-pwd"
-              required
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-          </Field>
+          <PasswordInput
+            id="member-cur-pwd"
+            label="Current password"
+            required
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
 
-          <Field id="member-new-pwd" label="New password" hint="4–128 characters">
-            <PasswordInput
-              id="member-new-pwd"
-              required
-              minLength={4}
-              maxLength={128}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </Field>
+          <PasswordInput
+            id="member-new-pwd"
+            label="New password"
+            hint="4–128 characters"
+            required
+            minLength={4}
+            maxLength={128}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
 
-          <Field id="member-confirm-pwd" label="Confirm new password">
-            <PasswordInput
-              id="member-confirm-pwd"
-              required
-              minLength={4}
-              maxLength={128}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          </Field>
+          <PasswordInput
+            id="member-confirm-pwd"
+            label="Confirm new password"
+            required
+            minLength={4}
+            maxLength={128}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
 
           <div className="flex flex-wrap justify-end gap-2">
             {!forced && (
@@ -519,8 +588,6 @@ export default function MemberPortalPage({
   const gym = profile?.gym || null;
   const history = profile?.membershipHistory || [];
   const stats = progress?.stats || {};
-  const gymMismatch =
-    Boolean(qrParams?.gymId && gym?.gymId && qrParams.gymId !== gym.gymId);
 
   return (
     <div className="min-h-screen bg-[#050507] text-white">

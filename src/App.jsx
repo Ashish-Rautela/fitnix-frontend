@@ -105,18 +105,16 @@ function detectInitialRoute() {
   if (path === '/auth/callback') {
     return { isCallbackRoute: true, initialView: 'home', qrParams: null };
   }
-  if (path === '/member/check-in') {
+  if (path === '/member/check-in' || path === '/member') {
     const sp = new URLSearchParams(window.location.search);
     const gymId = (sp.get('gymId') || '').trim();
     const code = (sp.get('code') || '').trim();
+    const hasQr = Boolean(gymId && code);
     return {
       isCallbackRoute: false,
-      initialView: 'member-check-in',
-      qrParams: gymId && code ? { gymId, code } : null,
+      initialView: hasQr ? 'member-check-in' : 'member-login',
+      qrParams: hasQr ? { gymId, code } : null,
     };
-  }
-  if (path === '/member') {
-    return { isCallbackRoute: false, initialView: 'member-login', qrParams: null };
   }
   return { isCallbackRoute: false, initialView: 'home', qrParams: null };
 }

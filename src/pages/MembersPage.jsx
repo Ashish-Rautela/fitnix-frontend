@@ -6,14 +6,12 @@ import {
   buildCreateMemberPayload,
   createMember,
   GENDERS,
-  getDefaultMemberPasswordSettings,
   getMember,
   importMembers,
   listMembers,
   listPlans,
   MEMBERSHIP_STATUSES,
   resetMemberPassword,
-  updateDefaultMemberPasswordSettings,
   updateMember,
 } from '../api/members.js';
 import AttendanceHeatmap from '../components/AttendanceHeatmap.jsx';
@@ -31,7 +29,6 @@ import {
   Field,
   GlowCard,
   inputClass,
-  PasswordInput,
   primaryBtnClass,
   secondaryBtnClass,
   StatusBadge,
@@ -144,10 +141,6 @@ export default function MembersPage({
   const [archivingId, setArchivingId] = useState('');
   const [confirmResetId, setConfirmResetId] = useState('');
   const [resettingPasswordId, setResettingPasswordId] = useState('');
-  const [defaultPwdSettings, setDefaultPwdSettings] = useState(null);
-  const [loadingDefaultPwd, setLoadingDefaultPwd] = useState(false);
-  const [defaultPwdInput, setDefaultPwdInput] = useState('');
-  const [savingDefaultPwd, setSavingDefaultPwd] = useState(false);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -639,58 +632,6 @@ export default function MembersPage({
     setPanel({ type: 'assign', member });
   }
 
-  async function openDefaultPasswordSettings() {
-    setError('');
-    setNotice('');
-    setConfirmArchiveId('');
-    setConfirmResetId('');
-    setDefaultPwdInput('');
-    setPanel({ type: 'default-password' });
-    setLoadingDefaultPwd(true);
-    try {
-      const data = await getDefaultMemberPasswordSettings(idToken, gymId);
-      setDefaultPwdSettings(data);
-    } catch (err) {
-      if (err?.status === 401) {
-        onSessionExpired();
-        return;
-      }
-      setError(err?.message || 'Unable to load member portal password settings.');
-    } finally {
-      setLoadingDefaultPwd(false);
-    }
-  }
-
-  async function handleSaveDefaultPassword(event, { resetToGymName = false } = {}) {
-    event?.preventDefault();
-    if (savingDefaultPwd) return;
-    setError('');
-    setNotice('');
-    setSavingDefaultPwd(true);
-    try {
-      const res = await updateDefaultMemberPasswordSettings(
-        idToken,
-        gymId,
-        resetToGymName ? { resetToGymName: true } : { defaultPassword: defaultPwdInput }
-      );
-      setDefaultPwdSettings((prev) => ({ ...(prev || {}), ...res }));
-      setDefaultPwdInput('');
-      setNotice(
-        resetToGymName
-          ? 'Default member portal password reset to gym name.'
-          : 'Updated custom default password for member portal accounts.'
-      );
-    } catch (err) {
-      if (err?.status === 401) {
-        onSessionExpired();
-        return;
-      }
-      setError(err?.message || 'Unable to update default member password.');
-    } finally {
-      setSavingDefaultPwd(false);
-    }
-  }
-
   async function handleResetMemberPassword(member) {
     if (resettingPasswordId) return;
     setError('');
@@ -1074,15 +1015,6 @@ export default function MembersPage({
               {nextToken ? '+' : ''})
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              {canAdmin && !sampleMode && (
-                <button
-                  type="button"
-                  onClick={openDefaultPasswordSettings}
-                  className={secondaryBtnClass}
-                >
-                  Portal password
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => fetchMembers({ append: false, activeFilters: filters })}
@@ -1110,85 +1042,6 @@ export default function MembersPage({
 
           <Alert type="success">{notice}</Alert>
           <Alert type="error">{error}</Alert>
-
-          {panel?.type === 'default-password' && canAdmin && !sampleMode && (
-            <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-white">
-                    Member Portal Default Password
-                  </h3>
-                  <p className="text-xs text-zinc-400">
-                    Used when members first sign in or after you reset their portal password.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPanel(null)}
-                  className={secondaryBtnClass}
-                >
-                  Close
-                </button>
-              </div>
-
-              {loadingDefaultPwd ? (
-                <p className="text-xs text-zinc-400">Loading current portal password policy...</p>
-              ) : (
-                <form onSubmit={(e) => handleSaveDefaultPassword(e)} className="space-y-4">
-                  <div className="rounded-xl border border-white/10 bg-[#16161C] p-3.5 text-xs text-zinc-300 space-y-1">
-                    <p>
-                      <span className="text-zinc-400">Active policy:</span>{' '}
-                      <span className="font-medium text-white">
-                        {defaultPwdSettings?.usingCustomDefault
-                          ? 'Custom gym default password'
-                          : `Gym name (${defaultPwdSettings?.gymName || activeGym?.gymName || 'default'})`}
-                      </span>
-                    </p>
-                    {defaultPwdSettings?.updatedAt && (
-                      <p className="text-zinc-500">
-                        Last updated: {formatReadableDate(defaultPwdSettings.updatedAt)}
-                      </p>
-                    )}
-                  </div>
-
-                  <Field
-                    id="default-member-password"
-                    label="Set new custom default password"
-                    hint="2–100 characters. Members must still choose their own password after first login."
-                  >
-                    <PasswordInput
-                      id="default-member-password"
-                      value={defaultPwdInput}
-                      onChange={(e) => setDefaultPwdInput(e.target.value)}
-                      placeholder="Enter custom default password"
-                      minLength={2}
-                      maxLength={100}
-                    />
-                  </Field>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {defaultPwdSettings?.usingCustomDefault && (
-                      <button
-                        type="button"
-                        onClick={() => handleSaveDefaultPassword(null, { resetToGymName: true })}
-                        disabled={savingDefaultPwd}
-                        className={secondaryBtnClass}
-                      >
-                        Reset to gym name
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={savingDefaultPwd || defaultPwdInput.trim().length < 2}
-                      className={primaryBtnClass}
-                    >
-                      {savingDefaultPwd ? 'Saving...' : 'Save default password'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </section>
-          )}
 
           {panel?.type === 'view' && panel.member && (
             <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
@@ -1345,6 +1198,12 @@ export default function MembersPage({
                   <p className="text-zinc-200">
                     <span className="text-zinc-400">Multi check-in/day:</span>{' '}
                     {panel.member.allowMultipleCheckins ? 'Allowed' : 'Single daily scan'}
+                  </p>
+                  <p className="text-zinc-200">
+                    <span className="text-zinc-400">Portal login:</span>{' '}
+                    {panel.member.mustChangePassword === false
+                      ? 'Personal password set (reset required to use gym default)'
+                      : 'Using gym default password'}
                   </p>
                   <p className="pt-2 text-xs text-zinc-500">
                     Added: {formatReadableDate(panel.member.createdAt)}

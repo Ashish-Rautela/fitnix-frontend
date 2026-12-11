@@ -10,7 +10,11 @@ import {
   updateQrAttendanceConfig,
 } from '../api/attendance.js';
 import { getGym } from '../api/gym.js';
-import { listMembers } from '../api/members.js';
+import {
+  getDefaultMemberPasswordSettings,
+  listMembers,
+  updateDefaultMemberPasswordSettings,
+} from '../api/members.js';
 import { listStaff } from '../api/staff.js';
 import { QrCodeIcon, UserCheckIcon, UsersIcon, ZapIcon } from '../components/Icons.jsx';
 import {
@@ -18,6 +22,7 @@ import {
   Field,
   GlowCard,
   inputClass,
+  PasswordInput,
   primaryBtnClass,
   secondaryBtnClass,
   StatusBadge,
@@ -74,8 +79,13 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
   const [busyKey, setBusyKey] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [defaultPwdSettings, setDefaultPwdSettings] = useState(null);
+  const [loadingDefaultPwd, setLoadingDefaultPwd] = useState(false);
+  const [defaultPwdInput, setDefaultPwdInput] = useState('');
+  const [savingDefaultPwd, setSavingDefaultPwd] = useState(false);
   const seqRef = useRef(0);
   const loadedRefsGymRef = useRef(null);
+  const loadedDefaultPwdGymRef = useRef(null);
 
   async function loadDaily(overrideMode = dateMode) {
     if (!gymId) return;
@@ -164,13 +174,70 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
     }
   }
 
+  async function loadDefaultPasswordSettings() {
+    if (!gymId || !canAdmin) return;
+    setLoadingDefaultPwd(true);
+    try {
+      const data = await getDefaultMemberPasswordSettings(idToken, gymId);
+      setDefaultPwdSettings(data);
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to load member portal password settings.');
+    } finally {
+      setLoadingDefaultPwd(false);
+    }
+  }
+
+  async function handleSaveDefaultPassword(event, { resetToGymName = false } = {}) {
+    event?.preventDefault();
+    if (savingDefaultPwd) return;
+    setError('');
+    setNotice('');
+    setSavingDefaultPwd(true);
+    try {
+      const res = await updateDefaultMemberPasswordSettings(
+        idToken,
+        gymId,
+        resetToGymName ? { resetToGymName: true } : { defaultPassword: defaultPwdInput }
+      );
+      setDefaultPwdSettings((prev) => ({ ...(prev || {}), ...res }));
+      setDefaultPwdInput('');
+      setNotice(
+        resetToGymName
+          ? 'Default member portal password reset to gym name.'
+          : 'Updated custom default password for member portal accounts.'
+      );
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError(err?.message || 'Unable to update default member password.');
+    } finally {
+      setSavingDefaultPwd(false);
+    }
+  }
+
   useEffect(() => {
     if (!gymId) return;
     loadedRefsGymRef.current = null;
+    loadedDefaultPwdGymRef.current = null;
+    setDefaultPwdSettings(null);
+    setDefaultPwdInput('');
     loadDaily(dateMode);
     loadQrAndSettings();
     loadStaffAttendance(staffDate);
   }, [gymId]);
+
+  useEffect(() => {
+    if (!gymId || !canAdmin || tab !== 'qr') return;
+    if (loadedDefaultPwdGymRef.current === gymId) return;
+    loadedDefaultPwdGymRef.current = gymId;
+    loadDefaultPasswordSettings();
+  }, [gymId, canAdmin, tab]);
 
   useEffect(() => {
     if (!gymId) return;
@@ -730,102 +797,168 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
             )}
           </GlowCard>
 
-          <div className="rounded-2xl border border-white/12 bg-[#111116] p-5 space-y-5 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-white">QR Check-In Configuration</h2>
-                <p className="text-xs text-zinc-400">
-                  Last rotated:{' '}
-                  {qrConfig?.rotatedAt ? qrConfig.rotatedAt.slice(0, 10) : 'Not rotated yet'}
-                </p>
-              </div>
-              <StatusBadge value={qrConfig?.enabled ? 'ACTIVE' : 'INACTIVE'} />
-            </div>
-
-            {qrConfig?.configured ? (
-              <div className="space-y-3 rounded-xl border border-white/10 bg-[#16161C] p-4 text-xs">
+          <div className="space-y-5 lg:col-span-7">
+            <div className="rounded-2xl border border-white/12 bg-[#111116] p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-zinc-400">Direct Check-In URL</p>
-                  <p className="mt-1 break-all font-mono text-zinc-200">{fullCheckInUrl}</p>
+                  <h2 className="text-base font-semibold text-white">QR Check-In Configuration</h2>
+                  <p className="text-xs text-zinc-400">
+                    Last rotated:{' '}
+                    {qrConfig?.rotatedAt ? qrConfig.rotatedAt.slice(0, 10) : 'Not rotated yet'}
+                  </p>
                 </div>
-                <div>
-                  <p className="text-zinc-400">Check-In Code</p>
-                  <p className="mt-1 break-all font-mono text-[#FFB380]">{qrConfig.qrCode}</p>
-                </div>
-                <button type="button" onClick={handleCopyQrLink} className={secondaryBtnClass}>
-                  Copy check-in link
-                </button>
+                <StatusBadge value={qrConfig?.enabled ? 'ACTIVE' : 'INACTIVE'} />
               </div>
-            ) : null}
 
-            {canAdmin ? (
-              <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
-                {!qrConfig?.configured ? (
-                  <button
-                    type="button"
-                    disabled={busyKey === 'qr-update'}
-                    onClick={() =>
-                      handleUpdateQr({ enabled: true, rotate: true }, 'Gym QR code generated.')
-                    }
-                    className={primaryBtnClass}
-                  >
-                    {busyKey === 'qr-update' ? 'Generating...' : 'Generate gym QR'}
+              {qrConfig?.configured ? (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-[#16161C] p-4 text-xs">
+                  <div>
+                    <p className="text-zinc-400">Direct Check-In URL</p>
+                    <p className="mt-1 break-all font-mono text-zinc-200">{fullCheckInUrl}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">Check-In Code</p>
+                    <p className="mt-1 break-all font-mono text-[#FFB380]">{qrConfig.qrCode}</p>
+                  </div>
+                  <button type="button" onClick={handleCopyQrLink} className={secondaryBtnClass}>
+                    Copy check-in link
                   </button>
-                ) : (
-                  <>
+                </div>
+              ) : null}
+
+              {canAdmin ? (
+                <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
+                  {!qrConfig?.configured ? (
                     <button
                       type="button"
                       disabled={busyKey === 'qr-update'}
                       onClick={() =>
-                        handleUpdateQr(
-                          { enabled: !qrConfig.enabled },
-                          qrConfig.enabled ? 'QR check-in paused.' : 'QR check-in enabled.'
-                        )
+                        handleUpdateQr({ enabled: true, rotate: true }, 'Gym QR code generated.')
                       }
                       className={primaryBtnClass}
                     >
-                      {qrConfig.enabled ? 'Pause QR check-ins' : 'Enable QR check-ins'}
+                      {busyKey === 'qr-update' ? 'Generating...' : 'Generate gym QR'}
                     </button>
-
-                    {confirmRotate ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busyKey === 'qr-update'}
-                          onClick={() =>
-                            handleUpdateQr(
-                              { rotate: true },
-                              'Rotated gym QR code. Print/share the updated standee.'
-                            )
-                          }
-                          className="rounded-full border border-red-500/40 bg-red-500/15 px-3.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25"
-                        >
-                          Confirm rotate (invalidates old QR)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRotate(false)}
-                          className={secondaryBtnClass}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
+                  ) : (
+                    <>
                       <button
                         type="button"
-                        onClick={() => setConfirmRotate(true)}
-                        className={secondaryBtnClass}
+                        disabled={busyKey === 'qr-update'}
+                        onClick={() =>
+                          handleUpdateQr(
+                            { enabled: !qrConfig.enabled },
+                            qrConfig.enabled ? 'QR check-in paused.' : 'QR check-in enabled.'
+                          )
+                        }
+                        className={primaryBtnClass}
                       >
-                        Rotate QR code
+                        {qrConfig.enabled ? 'Pause QR check-ins' : 'Enable QR check-ins'}
                       </button>
-                    )}
-                  </>
+
+                      {confirmRotate ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyKey === 'qr-update'}
+                            onClick={() =>
+                              handleUpdateQr(
+                                { rotate: true },
+                                'Rotated gym QR code. Print/share the updated standee.'
+                              )
+                            }
+                            className="rounded-full border border-red-500/40 bg-red-500/15 px-3.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25"
+                          >
+                            Confirm rotate (invalidates old QR)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRotate(false)}
+                            className={secondaryBtnClass}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRotate(true)}
+                          className={secondaryBtnClass}
+                        >
+                          Rotate QR code
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">
+                  Only OWNER, ADMIN, or MANAGER roles can enable, pause, or rotate QR settings.
+                </p>
+              )}
+            </div>
+
+            {canAdmin && (
+              <div className="rounded-2xl border border-white/12 bg-[#111116] p-5 space-y-4">
+                <div>
+                  <h2 className="text-base font-semibold text-white">Member Portal Default Password</h2>
+                  <p className="text-xs text-zinc-400">
+                    Used when members first sign in via this QR standee or after you reset their portal password.
+                  </p>
+                </div>
+
+                {loadingDefaultPwd ? (
+                  <p className="text-xs text-zinc-400">Loading current portal password policy...</p>
+                ) : (
+                  <form onSubmit={(e) => handleSaveDefaultPassword(e)} className="space-y-4">
+                    <div className="rounded-xl border border-white/10 bg-[#16161C] p-3.5 text-xs text-zinc-300 space-y-1">
+                      <p>
+                        <span className="text-zinc-400">Active policy:</span>{' '}
+                        <span className="font-medium text-white">
+                          {defaultPwdSettings?.usingCustomDefault
+                            ? 'Custom gym default password'
+                            : `Gym name (${defaultPwdSettings?.gymName || activeGym?.gymName || 'default'})`}
+                        </span>
+                      </p>
+                      {defaultPwdSettings?.updatedAt && (
+                        <p className="text-zinc-500">
+                          Last updated: {defaultPwdSettings.updatedAt.slice(0, 10)}
+                        </p>
+                      )}
+                    </div>
+
+                    <PasswordInput
+                      id="default-member-password"
+                      label="Set new custom default password"
+                      hint="2–100 characters. Members must still choose their own password after first login."
+                      value={defaultPwdInput}
+                      onChange={(e) => setDefaultPwdInput(e.target.value)}
+                      placeholder="Enter custom default password"
+                      minLength={2}
+                      maxLength={100}
+                    />
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {defaultPwdSettings?.usingCustomDefault && (
+                        <button
+                          type="button"
+                          onClick={() => handleSaveDefaultPassword(null, { resetToGymName: true })}
+                          disabled={savingDefaultPwd}
+                          className={secondaryBtnClass}
+                        >
+                          Reset to gym name
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={savingDefaultPwd || defaultPwdInput.trim().length < 2}
+                        className={primaryBtnClass}
+                      >
+                        {savingDefaultPwd ? 'Saving...' : 'Save default password'}
+                      </button>
+                    </div>
+                  </form>
                 )}
               </div>
-            ) : (
-              <p className="text-xs text-zinc-400">
-                Only OWNER, ADMIN, or MANAGER roles can enable, pause, or rotate QR settings.
-              </p>
             )}
           </div>
         </div>
