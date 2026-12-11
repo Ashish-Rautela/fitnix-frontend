@@ -640,6 +640,12 @@ export default function MembersPage({
     try {
       const res = await resetMemberPassword(idToken, gymId, member.memberId);
       setConfirmResetId('');
+      replaceMemberInState({ ...member, mustChangePassword: true });
+      setPanel((prev) =>
+        prev?.member?.memberId === member.memberId
+          ? { ...prev, member: { ...prev.member, mustChangePassword: true } }
+          : prev
+      );
       const targetLabel =
         res?.resetTo === 'CUSTOM_DEFAULT' ? 'the gym custom default password' : 'the gym name';
       setNotice(
@@ -874,6 +880,34 @@ export default function MembersPage({
   const activePlanCount = members.filter((m) => m.membershipStatus === 'ACTIVE').length;
   const expiredOrNoneCount = members.filter((m) => m.membershipStatus !== 'ACTIVE').length;
 
+  function renderConfirmResetBanner(member) {
+    if (!member || confirmResetId !== member.memberId) return null;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F25E18]/35 bg-[#F25E18]/10 px-3.5 py-2.5 text-xs text-[#FFB380]">
+        <span>
+          Reset portal password for {member.fullName} to the gym default password?
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleResetMemberPassword(member)}
+            disabled={resettingPasswordId === member.memberId}
+            className="rounded-full bg-[#F25E18] px-3 py-1 text-xs font-medium text-white hover:bg-[#d95111] disabled:opacity-50"
+          >
+            {resettingPasswordId === member.memberId ? 'Resetting...' : 'Confirm reset'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmResetId('')}
+            className={secondaryBtnClass}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   function renderMemberActions(member, alignClass = 'justify-end') {
     const isArchived = member.status === 'ARCHIVED';
     return (
@@ -903,6 +937,39 @@ export default function MembersPage({
             </button>
           </>
         )}
+        {canAdmin &&
+          !sampleMode &&
+          !isArchived &&
+          (confirmResetId === member.memberId ? (
+            <>
+              <button
+                type="button"
+                onClick={() => handleResetMemberPassword(member)}
+                disabled={resettingPasswordId === member.memberId}
+                className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#F25E18] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#d95111] disabled:opacity-50"
+              >
+                {resettingPasswordId === member.memberId ? 'Resetting...' : 'Confirm reset'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetId('')}
+                className={secondaryBtnClass}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmArchiveId('');
+                setConfirmResetId(member.memberId);
+              }}
+              className={secondaryBtnClass}
+            >
+              Reset password
+            </button>
+          ))}
         {(canAdmin || sampleMode) &&
           !isArchived &&
           (confirmArchiveId === member.memberId ? (
@@ -926,7 +993,10 @@ export default function MembersPage({
           ) : (
             <button
               type="button"
-              onClick={() => setConfirmArchiveId(member.memberId)}
+              onClick={() => {
+                setConfirmResetId('');
+                setConfirmArchiveId(member.memberId);
+              }}
               className={secondaryBtnClass}
             >
               Archive
@@ -1122,30 +1192,7 @@ export default function MembersPage({
                 </p>
               </div>
 
-              {confirmResetId === panel.member.memberId && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F25E18]/35 bg-[#F25E18]/10 px-3.5 py-2.5 text-xs text-[#FFB380]">
-                  <span>
-                    Reset portal password for {panel.member.fullName} to the gym default password?
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleResetMemberPassword(panel.member)}
-                      disabled={resettingPasswordId === panel.member.memberId}
-                      className="rounded-full bg-[#F25E18] px-3 py-1 text-xs font-medium text-white hover:bg-[#d95111] disabled:opacity-50"
-                    >
-                      {resettingPasswordId === panel.member.memberId ? 'Resetting...' : 'Confirm reset'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmResetId('')}
-                      className={secondaryBtnClass}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
+              {renderConfirmResetBanner(panel.member)}
 
               <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                 <div className="rounded-xl border border-white/10 bg-[#16161C] p-4 space-y-1 break-words">
@@ -1377,14 +1424,33 @@ export default function MembersPage({
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPanel(null)}
-                  className={secondaryBtnClass}
-                >
-                  Cancel
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {panel.type === 'edit' &&
+                    canAdmin &&
+                    !sampleMode &&
+                    panel.member?.status !== 'ARCHIVED' && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetId(panel.member.memberId)}
+                        disabled={resettingPasswordId === panel.member.memberId}
+                        className={secondaryBtnClass}
+                      >
+                        {resettingPasswordId === panel.member.memberId
+                          ? 'Resetting...'
+                          : 'Reset password to default'}
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => setPanel(null)}
+                    className={secondaryBtnClass}
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
+
+              {panel.type === 'edit' && renderConfirmResetBanner(panel.member)}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field id="member-fullName" label="Full name *">
@@ -1868,7 +1934,7 @@ export default function MembersPage({
                               </p>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <td className="px-4 py-3 text-right">
                             {renderMemberActions(member, 'justify-end')}
                           </td>
                         </tr>
