@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getCurrentUser, getUserGyms, switchGym } from '../api/auth.js';
 import {
   CHECKIN_MODES,
@@ -91,6 +91,7 @@ function settingsToForm(settings) {
 export default function AccountPage({
   session,
   billingOverview = null,
+  isActive = true,
   onOpenBilling,
   onGymSettingsUpdated,
   onSessionUpdate,
@@ -113,7 +114,8 @@ export default function AccountPage({
   const [settingsForm, setSettingsForm] = useState(() => settingsToForm(null));
   const [createForm, setCreateForm] = useState(emptyCreateGymForm);
   const [saving, setSaving] = useState(false);
-  const [showDefaultPwd, setShowDefaultPwd] = useState(false);
+  const [showDefaultPwd, setShowDefaultPwd] = useState(true);
+  const wasActiveRef = useRef(isActive);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -176,10 +178,18 @@ export default function AccountPage({
 
   useEffect(() => {
     setPanel((prev) => (prev === 'create-gym' ? prev : null));
-    setShowDefaultPwd(false);
+    setShowDefaultPwd(true);
     loadActiveGymDetail(activeGymId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGymId]);
+
+  useEffect(() => {
+    if (isActive && !wasActiveRef.current && activeGymId) {
+      loadActiveGymDetail(activeGymId);
+    }
+    wasActiveRef.current = isActive;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, activeGymId]);
 
   async function handleRefreshGyms() {
     if (loadingGyms) return;

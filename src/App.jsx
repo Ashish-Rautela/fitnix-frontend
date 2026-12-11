@@ -572,6 +572,7 @@ export default function App() {
                       idToken={session.tokens.idToken}
                       activeGym={activeGym}
                       currentUserId={user?.userId}
+                      isActive={activePage === 'attendance'}
                       onSessionExpired={handleSessionExpired}
                     />
                   </div>
@@ -611,6 +612,7 @@ export default function App() {
                       key={`account-${gymKey}`}
                       session={session}
                       billingOverview={billingReadyForActiveGym ? billingState.data : null}
+                      isActive={activePage === 'account'}
                       onOpenBilling={() => selectPage('billing')}
                       onGymSettingsUpdated={(settings) => {
                         if (settings?.gymId && settings?.currency) {

@@ -30,6 +30,15 @@ import {
 
 const WRITE_ROLES = new Set(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
 const ADMIN_ROLES = new Set(['OWNER', 'ADMIN', 'MANAGER']);
+const CHECKIN_MODE_LABELS = {
+  QR_AND_MANUAL: 'QR & Manual',
+  QR_ONLY: 'QR Only',
+  MANUAL_ONLY: 'Desk Only',
+};
+
+function formatCheckinMode(mode) {
+  return CHECKIN_MODE_LABELS[mode] || mode || 'QR & Manual';
+}
 
 function todayUtcIso() {
   return new Date().toISOString().slice(0, 10);
@@ -42,11 +51,18 @@ function formatTime(iso) {
   return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function AttendancePage({ idToken, activeGym, currentUserId, onSessionExpired }) {
+export default function AttendancePage({
+  idToken,
+  activeGym,
+  currentUserId,
+  isActive = true,
+  onSessionExpired,
+}) {
   const gymId = activeGym?.gymId;
   const role = activeGym?.role;
   const canWrite = WRITE_ROLES.has(role);
   const canAdmin = ADMIN_ROLES.has(role);
+  const isOwner = role === 'OWNER';
 
   const [tab, setTab] = useState('daily');
   const [dateMode, setDateMode] = useState('single');
@@ -83,9 +99,9 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
   const [loadingDefaultPwd, setLoadingDefaultPwd] = useState(false);
   const [defaultPwdInput, setDefaultPwdInput] = useState('');
   const [savingDefaultPwd, setSavingDefaultPwd] = useState(false);
+  const [showDefaultPwd, setShowDefaultPwd] = useState(true);
   const seqRef = useRef(0);
   const loadedRefsGymRef = useRef(null);
-  const loadedDefaultPwdGymRef = useRef(null);
 
   async function loadDaily(overrideMode = dateMode) {
     if (!gymId) return;
@@ -224,20 +240,18 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
   useEffect(() => {
     if (!gymId) return;
     loadedRefsGymRef.current = null;
-    loadedDefaultPwdGymRef.current = null;
     setDefaultPwdSettings(null);
     setDefaultPwdInput('');
+    setShowDefaultPwd(true);
     loadDaily(dateMode);
     loadQrAndSettings();
     loadStaffAttendance(staffDate);
   }, [gymId]);
 
   useEffect(() => {
-    if (!gymId || !canAdmin || tab !== 'qr') return;
-    if (loadedDefaultPwdGymRef.current === gymId) return;
-    loadedDefaultPwdGymRef.current = gymId;
+    if (!isActive || !gymId || !canAdmin || tab !== 'qr') return;
     loadDefaultPasswordSettings();
-  }, [gymId, canAdmin, tab]);
+  }, [isActive, gymId, canAdmin, tab]);
 
   useEffect(() => {
     if (!gymId) return;
@@ -408,15 +422,15 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#111116] p-4 sm:px-5">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-white">Attendance &amp; QR</h1>
           <p className="text-xs text-zinc-400">
             {activeGym?.gymName || 'Gym Workspace'} · Mode:{' '}
-            {gymSettings?.checkinMode || 'QR_AND_MANUAL'}
+            {formatCheckinMode(gymSettings?.checkinMode)}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-full border border-white/12 bg-[#16161C] p-1">
+        <div className="flex w-full max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/12 bg-[#16161C] p-1 sm:w-auto">
           {[
             { id: 'daily', label: 'Daily Check-Ins' },
             { id: 'qr', label: 'QR Standee' },
@@ -426,7 +440,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+              className={`flex-1 shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-center text-xs font-medium transition-colors sm:flex-initial sm:px-3.5 sm:py-1 ${
                 tab === item.id ? 'bg-[#F25E18] text-white' : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -454,7 +468,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
           {
             label: 'Gym QR Status',
             value: qrConfig?.configured ? (qrConfig.enabled ? 'Enabled' : 'Paused') : 'Not Setup',
-            note: gymSettings?.checkinMode || 'QR_AND_MANUAL',
+            note: formatCheckinMode(gymSettings?.checkinMode),
             Icon: QrCodeIcon,
           },
           {
@@ -761,40 +775,42 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
       )}
 
       {tab === 'qr' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <GlowCard variantIdx={0} className="lg:col-span-5" innerClassName="p-6 text-center space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#FFB380]">
-              Permanent Gym QR Standee
-            </p>
-            <h2 className="text-lg font-semibold text-white">{activeGym?.gymName || 'Deadlift Gym'}</h2>
-            {qrConfig?.configured && qrImageUrl ? (
-              <div className="inline-block rounded-2xl bg-white p-4 shadow-xl">
-                <img
-                  src={qrImageUrl}
-                  alt="Gym check-in QR code"
-                  decoding="async"
-                  className="mx-auto h-52 w-52 object-contain"
-                />
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-white/20 bg-[#0A0A0D] px-6 py-12 text-xs text-zinc-400">
-                {qrConfig?.configured
-                  ? 'Preparing QR code preview...'
-                  : 'QR check-in has not been generated for this gym yet.'}
-              </div>
-            )}
-            <p className="text-xs text-zinc-300">
-              Members scan with their phone camera to open your check-in page.
-            </p>
-            {qrImageUrl && (
-              <a
-                href={qrImageUrl}
-                download={`${(activeGym?.gymName || 'deadlift-gym').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qr.png`}
-                className={secondaryBtnClass}
-              >
-                Download QR PNG
-              </a>
-            )}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          <GlowCard variantIdx={0} className="lg:col-span-5" innerClassName="p-6">
+            <div className="flex flex-col items-center gap-4 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#FFB380]">
+                Permanent Gym QR Standee
+              </p>
+              <h2 className="text-lg font-semibold text-white">{activeGym?.gymName || 'Deadlift Gym'}</h2>
+              {qrConfig?.configured && qrImageUrl ? (
+                <div className="inline-block rounded-2xl bg-white p-4 shadow-xl">
+                  <img
+                    src={qrImageUrl}
+                    alt="Gym check-in QR code"
+                    decoding="async"
+                    className="mx-auto h-52 w-52 object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="w-full rounded-2xl border border-dashed border-white/20 bg-[#0A0A0D] px-6 py-12 text-xs text-zinc-400">
+                  {qrConfig?.configured
+                    ? 'Preparing QR code preview...'
+                    : 'QR check-in has not been generated for this gym yet.'}
+                </div>
+              )}
+              <p className="text-xs text-zinc-300">
+                Members scan with their phone camera to open your check-in page.
+              </p>
+              {qrImageUrl && (
+                <a
+                  href={qrImageUrl}
+                  download={`${(activeGym?.gymName || 'deadlift-gym').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qr.png`}
+                  className={secondaryBtnClass}
+                >
+                  Download QR PNG
+                </a>
+              )}
+            </div>
           </GlowCard>
 
           <div className="space-y-5 lg:col-span-7">
@@ -902,15 +918,15 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
                 <div>
                   <h2 className="text-base font-semibold text-white">Member Portal Default Password</h2>
                   <p className="text-xs text-zinc-400">
-                    Used when members first sign in via this QR standee or after you reset their portal password.
+                    Used when members first sign in via this QR standee or after you reset their portal password. Members who already chose a personal password keep theirs until you open View → Reset portal password in Members.
                   </p>
                 </div>
 
-                {loadingDefaultPwd ? (
+                {loadingDefaultPwd && !defaultPwdSettings ? (
                   <p className="text-xs text-zinc-400">Loading current portal password policy...</p>
                 ) : (
                   <form onSubmit={(e) => handleSaveDefaultPassword(e)} className="space-y-4">
-                    <div className="rounded-xl border border-white/10 bg-[#16161C] p-3.5 text-xs text-zinc-300 space-y-1">
+                    <div className="rounded-xl border border-white/10 bg-[#16161C] p-3.5 text-xs text-zinc-300 space-y-1.5">
                       <p>
                         <span className="text-zinc-400">Active policy:</span>{' '}
                         <span className="font-medium text-white">
@@ -919,6 +935,45 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
                             : `Gym name (${defaultPwdSettings?.gymName || activeGym?.gymName || 'default'})`}
                         </span>
                       </p>
+                      {isOwner && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-zinc-400">Current password:</span>
+                          {(() => {
+                            const visiblePwd = defaultPwdSettings?.usingCustomDefault
+                              ? defaultPwdSettings?.defaultPassword ?? null
+                              : defaultPwdSettings?.defaultPassword ??
+                                defaultPwdSettings?.gymName ??
+                                activeGym?.gymName ??
+                                null;
+                            if (!visiblePwd) {
+                              return (
+                                <span className="text-zinc-300">
+                                  Custom password set (save once below to reveal)
+                                </span>
+                              );
+                            }
+                            return (
+                              <>
+                                <code className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-xs text-white">
+                                  {showDefaultPwd ? visiblePwd : '••••••••'}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowDefaultPwd((v) => !v)}
+                                  aria-label={
+                                    showDefaultPwd
+                                      ? 'Hide default member password'
+                                      : 'Show default member password'
+                                  }
+                                  className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
+                                >
+                                  {showDefaultPwd ? 'Hide' : 'Show'}
+                                </button>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
                       {defaultPwdSettings?.updatedAt && (
                         <p className="text-zinc-500">
                           Last updated: {defaultPwdSettings.updatedAt.slice(0, 10)}

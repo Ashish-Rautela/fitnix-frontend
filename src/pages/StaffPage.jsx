@@ -480,14 +480,14 @@ export default function StaffPage({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#111116] p-4 sm:px-5">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-white">Staff &amp; Access</h1>
           <p className="text-xs text-zinc-400">
             {activeGym?.gymName || 'Gym Workspace'} · Manage trainers, front desk, and portal invites
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => fetchStaffList({ append: false, activeFilters: filters })}
