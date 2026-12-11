@@ -1,6 +1,6 @@
 import { formatInr } from '../api/payments.js';
 import { CheckCircleIcon, MessageIcon, ShieldIcon, ZapIcon } from './Icons.jsx';
-import { Alert, GlowCard, primaryBtnClass, secondaryBtnClass } from './ui.jsx';
+import { Alert, GlowCard, primaryBtnClass } from './ui.jsx';
 
 /**
  * Renders server-fetched SaaS subscription plans dynamically across both marketing
@@ -88,7 +88,9 @@ export default function SubscriptionPlansGrid({
       {activePlans.map((plan, idx) => {
         const isComingSoon = Boolean(plan.comingSoon || plan.purchasable === false);
         const isPlanActive = Boolean(
-          !isComingSoon && subscription?.hasActiveAccess && subscription?.planCode === plan.planCode
+          !isComingSoon &&
+            subscription?.hasActiveAccess &&
+            (subscription?.planCode ? subscription.planCode === plan.planCode : plan.planCode === 'BASIC')
         );
         const intervalText = plan.intervalLabel || 'month';
         const shortInterval = intervalText === 'month' ? 'mo' : intervalText;
@@ -222,16 +224,6 @@ export default function SubscriptionPlansGrid({
                     <ShieldIcon className="h-4 w-4 text-[#FF8A4C]" />
                     Active {periodEndLabel ? `until ${periodEndLabel}` : ''}
                   </span>
-                  {canManageBilling && !subscription?.autoRenew && formattedPrice && (
-                    <button
-                      type="button"
-                      disabled={busy || !gatewayConfigured}
-                      onClick={() => handleSelect?.(plan)}
-                      className={secondaryBtnClass}
-                    >
-                      {busy ? 'Processing...' : `Renew (${formattedPrice})`}
-                    </button>
-                  )}
                 </div>
               ) : canManageBilling ? (
                 <button
@@ -244,9 +236,13 @@ export default function SubscriptionPlansGrid({
                     ? 'Online Checkout Temporarily Unavailable'
                     : busy
                       ? 'Preparing Razorpay Checkout...'
-                      : formattedPrice
-                        ? `Pay ${formattedPrice} & Activate ${plan.name}`
-                        : `Activate ${plan.name}`}
+                      : subscription?.status === 'EXPIRED'
+                        ? formattedPrice
+                          ? `Renew ${plan.name} (${formattedPrice})`
+                          : `Renew ${plan.name}`
+                        : formattedPrice
+                          ? `Pay ${formattedPrice} & Activate ${plan.name}`
+                          : `Activate ${plan.name}`}
                 </button>
               ) : (
                 <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">

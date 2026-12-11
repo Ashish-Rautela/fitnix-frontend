@@ -16,7 +16,7 @@ import {
   updateDefaultMemberPasswordSettings,
 } from '../api/members.js';
 import { listStaff } from '../api/staff.js';
-import { QrCodeIcon, UserCheckIcon, UsersIcon, ZapIcon } from '../components/Icons.jsx';
+import { QrCodeIcon, UserCheckIcon, UsersIcon } from '../components/Icons.jsx';
 import {
   Alert,
   Field,
@@ -414,7 +414,6 @@ export default function AttendancePage({
   }
 
   const checkIns = dailyData?.checkIns || [];
-  const currentlyInside = checkIns.filter((c) => !c.checkedOutAt).length;
   const selectableStaff = canAdmin
     ? staffProfiles
     : staffProfiles.filter((s) => s.linkedUserId && s.linkedUserId === currentUserId);
@@ -450,20 +449,14 @@ export default function AttendancePage({
         </div>
       </div>
 
-      {/* 4 Luminous Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 3 Luminous Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           {
             label: 'Member Check-Ins',
             value: checkIns.length,
             note: dateMode === 'range' ? `${startDate} → ${endDate}` : singleDate,
             Icon: UsersIcon,
-          },
-          {
-            label: 'Active On Floor',
-            value: currentlyInside,
-            note: 'Checked in, not checked out',
-            Icon: ZapIcon,
           },
           {
             label: 'Gym QR Status',
@@ -744,7 +737,7 @@ export default function AttendancePage({
                           </td>
                           <td className="px-4 py-3 text-xs text-zinc-300">
                             {entry.date} · In {formatTime(entry.checkedInAt)}
-                            {entry.checkedOutAt ? ` → Out ${formatTime(entry.checkedOutAt)}` : ' (Inside)'}
+                            {entry.checkedOutAt ? ` → Out ${formatTime(entry.checkedOutAt)}` : ''}
                           </td>
                           <td className="px-4 py-3 text-xs text-zinc-400">{entry.notes || '—'}</td>
                           <td className="px-4 py-3 text-right">
