@@ -11,7 +11,13 @@ import {
   STAFF_STATUSES,
   updateStaffMember,
 } from '../api/staff.js';
-import { CheckCircleIcon, ShieldIcon, UserCheckIcon, UsersIcon } from '../components/Icons.jsx';
+import {
+  CheckCircleIcon,
+  ChevronLeftIcon,
+  ShieldIcon,
+  UserCheckIcon,
+  UsersIcon,
+} from '../components/Icons.jsx';
 import { formatMoney } from '../components/PlansSection.jsx';
 import SpreadsheetImportPanel from '../components/SpreadsheetImportPanel.jsx';
 import {
@@ -45,7 +51,7 @@ export default function StaffPage({
   idToken,
   activeGym,
   currentUserId,
-  gymCurrency = 'USD',
+  gymCurrency = 'INR',
   onSessionExpired,
 }) {
   const gymId = activeGym?.gymId;
@@ -449,7 +455,7 @@ export default function StaffPage({
               <button
                 type="button"
                 onClick={() => setConfirmRemoveId('')}
-                className="text-xs text-zinc-400 hover:text-white"
+                className={secondaryBtnClass}
               >
                 Cancel
               </button>
@@ -533,22 +539,23 @@ export default function StaffPage({
 
       {panel?.type === 'view' && panel.member && (
         <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-white">{panel.member.fullName}</h2>
-                <StatusBadge value={panel.member.status} />
-                <StatusBadge value={panel.member.inviteStatus} />
-              </div>
-              <p className="mt-1 text-xs text-zinc-400">Role: {panel.member.role}</p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3.5">
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={`${secondaryBtnClass} gap-1.5`}
             >
-              Close
+              <ChevronLeftIcon className="h-3.5 w-3.5" />
+              Back
             </button>
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-white">{panel.member.fullName}</h2>
+              <StatusBadge value={panel.member.status} />
+              <StatusBadge value={panel.member.inviteStatus} />
+            </div>
+            <p className="mt-1 text-xs text-zinc-400">Role: {panel.member.role}</p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
@@ -611,7 +618,7 @@ export default function StaffPage({
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
               Cancel
             </button>
@@ -717,7 +724,7 @@ export default function StaffPage({
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
               Cancel
             </button>

@@ -347,7 +347,7 @@ export default function LeadsPage({ idToken, activeGym, onSessionExpired }) {
               <button
                 type="button"
                 onClick={() => setConfirmDeleteId('')}
-                className="text-xs text-zinc-400 hover:text-white"
+                className={secondaryBtnClass}
               >
                 Cancel
               </button>
@@ -446,9 +446,9 @@ export default function LeadsPage({ idToken, activeGym, onSessionExpired }) {
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
-              Close
+              Back
             </button>
           </div>
 
@@ -499,7 +499,7 @@ export default function LeadsPage({ idToken, activeGym, onSessionExpired }) {
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
               Cancel
             </button>
@@ -679,7 +679,7 @@ export default function LeadsPage({ idToken, activeGym, onSessionExpired }) {
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
               Cancel
             </button>

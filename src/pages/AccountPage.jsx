@@ -92,6 +92,7 @@ export default function AccountPage({
   session,
   billingOverview = null,
   onOpenBilling,
+  onGymSettingsUpdated,
   onSessionUpdate,
   onSessionExpired,
 }) {
@@ -147,6 +148,9 @@ export default function AccountPage({
     try {
       const data = await getGym(idToken, targetGymId);
       setGymBundle(data);
+      if (data?.settings) {
+        onGymSettingsUpdated?.(data.settings);
+      }
     } catch (err) {
       if (err?.status === 401) {
         onSessionExpired();
@@ -344,6 +348,9 @@ export default function AccountPage({
         ...(prev || {}),
         settings: updatedSettings || prev?.settings,
       }));
+      if (updatedSettings) {
+        onGymSettingsUpdated?.(updatedSettings);
+      }
       setPanel(null);
       setNotice('Saved gym operational settings.');
     } catch (err) {
@@ -365,6 +372,9 @@ export default function AccountPage({
     setSaving(true);
     try {
       const created = await createGym(idToken, createForm);
+      if (created?.settings) {
+        onGymSettingsUpdated?.(created.settings);
+      }
       const me = await getCurrentUser(idToken);
       onSessionUpdate({ ...session, me });
       setPanel(null);
@@ -570,7 +580,7 @@ export default function AccountPage({
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
               Cancel
             </button>

@@ -1,8 +1,51 @@
-import { apiRequest, AuthError } from './auth.js';
+import { apiRequest, AuthError, getDefaultStorage } from './auth.js';
 import { assertAuth, assertAuthAndGym, trimStr, validatePhoneInput } from './validators.js';
 
 export const CHECKIN_MODES = ['QR_ONLY', 'MANUAL_ONLY', 'QR_AND_MANUAL'];
 export const GYM_STATUSES = ['ACTIVE', 'INACTIVE'];
+export const GYM_CURRENCY_STORAGE_KEY = 'deadlift.gym.currency.v1';
+
+export function loadStoredGymCurrency(gymId, storage = getDefaultStorage()) {
+  const cleanId = trimStr(gymId);
+  if (!cleanId || !storage) return null;
+  try {
+    const raw = storage.getItem(GYM_CURRENCY_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw);
+    const code = trimStr(map?.[cleanId]).toUpperCase();
+    return /^[A-Z]{3}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredGymCurrency(gymId, currency, storage = getDefaultStorage()) {
+  if (!storage) return;
+  try {
+    if (gymId === null && currency === null) {
+      storage.removeItem(GYM_CURRENCY_STORAGE_KEY);
+      return;
+    }
+    const cleanId = trimStr(gymId);
+    const cleanCode = trimStr(currency).toUpperCase();
+    if (!cleanId) return;
+    let map = {};
+    try {
+      const existing = storage.getItem(GYM_CURRENCY_STORAGE_KEY);
+      if (existing) map = JSON.parse(existing) || {};
+    } catch {
+      map = {};
+    }
+    if (!/^[A-Z]{3}$/.test(cleanCode)) {
+      delete map[cleanId];
+    } else {
+      map[cleanId] = cleanCode;
+    }
+    storage.setItem(GYM_CURRENCY_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or private mode errors.
+  }
+}
 
 function gymRequest(path, options = {}) {
   return apiRequest(path, {

@@ -125,7 +125,7 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
     try {
       await completeOnboarding(idToken, { ...form, idempotencyKey });
       const me = await getCurrentUser(idToken);
-      onCompleted(me);
+      onCompleted(me, form.currency);
     } catch (err) {
       if (err?.status === 401) {
         onSessionExpired();
@@ -134,7 +134,7 @@ export default function OnboardingPage({ session, onCompleted, onSessionExpired,
       if (err?.code === 'DUPLICATE_ONBOARDING') {
         try {
           const me = await getCurrentUser(idToken);
-          onCompleted(me);
+          onCompleted(me, form.currency);
           return;
         } catch (refreshErr) {
           if (refreshErr?.status === 401) {

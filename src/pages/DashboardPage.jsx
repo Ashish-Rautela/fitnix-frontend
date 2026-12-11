@@ -43,7 +43,7 @@ function GlowStatCard({ title, value, subtext, Icon, variantIdx }) {
   );
 }
 
-export default function DashboardPage({ idToken, activeGym, onSessionExpired }) {
+export default function DashboardPage({ idToken, activeGym, gymCurrency = 'INR', onSessionExpired }) {
   const gymId = activeGym?.gymId;
   const [days, setDays] = useState(30);
   const [analytics, setAnalytics] = useState(null);
@@ -97,9 +97,18 @@ export default function DashboardPage({ idToken, activeGym, onSessionExpired }) 
 
   const summary = analytics?.summary || {};
   const revenue = analytics?.revenue || {};
-  const currency = revenue.currency || 'USD';
   const attendanceTrend = analytics?.attendanceTrend || [];
   const planBreakdown = analytics?.planBreakdown || [];
+  const isUnsetUsdDefault =
+    revenue.currency === 'USD' &&
+    gymCurrency &&
+    gymCurrency !== 'USD' &&
+    !(revenue.totalAssignedRevenue > 0) &&
+    !(revenue.estimatedActivePlanValue > 0);
+  const currency =
+    gymCurrency && (!revenue.currency || isUnsetUsdDefault)
+      ? gymCurrency
+      : revenue.currency || gymCurrency || 'INR';
   const expiringSoon = analytics?.expiringSoon || {};
   const expiringIn7Days = expiringSoon.expiringIn7Days || [];
   const memberGrowthTrend = analytics?.memberGrowthTrend || [];
@@ -299,7 +308,12 @@ export default function DashboardPage({ idToken, activeGym, onSessionExpired }) 
                           <span className="text-zinc-300">
                             {plan.activeMembers} active ·{' '}
                             <span className="text-[#FF8A4C]">
-                              {formatMoney(plan.revenue ?? 0, plan.currency || currency)}
+                              {formatMoney(
+                                plan.revenue ?? 0,
+                                plan.currency === 'USD' && !(plan.revenue > 0) && currency !== 'USD'
+                                  ? currency
+                                  : plan.currency || currency
+                              )}
                             </span>
                           </span>
                         </div>

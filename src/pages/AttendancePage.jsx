@@ -510,7 +510,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
                 <button
                   type="button"
                   onClick={() => setShowCheckInPanel(false)}
-                  className="text-xs text-zinc-400 hover:text-white"
+                  className={secondaryBtnClass}
                 >
                   Cancel
                 </button>
@@ -805,7 +805,7 @@ export default function AttendancePage({ idToken, activeGym, currentUserId, onSe
                         <button
                           type="button"
                           onClick={() => setConfirmRotate(false)}
-                          className="text-xs text-zinc-400 hover:text-white"
+                          className={secondaryBtnClass}
                         >
                           Cancel
                         </button>

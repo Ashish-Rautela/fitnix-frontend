@@ -18,7 +18,6 @@ import {
 import {
   CreditCardIcon,
   ReceiptIcon,
-  ShieldIcon,
   TrendingUpIcon,
   WalletIcon,
 } from '../components/Icons.jsx';
@@ -61,6 +60,7 @@ function emptyFeeForm(defaultCurrency = 'INR') {
 export default function BillingPage({
   idToken,
   activeGym,
+  gymCurrency: preferredCurrency = null,
   billingOverview = null,
   onBillingUpdated,
   onSessionExpired,
@@ -70,7 +70,7 @@ export default function BillingPage({
   const canManageBilling = billingOverview?.canManageBilling ?? (role === 'OWNER' || role === 'ADMIN');
   const canWriteFee = MEMBER_WRITE_ROLES.has(role);
   const canVoidFee = MEMBER_ADMIN_ROLES.has(role);
-  const gymCurrency = activeGym?.currency || 'INR';
+  const gymCurrency = preferredCurrency || activeGym?.currency || 'INR';
 
   const [overview, setOverview] = useState(billingOverview);
   const [loadingOverview, setLoadingOverview] = useState(!billingOverview && Boolean(gymId));
@@ -110,6 +110,14 @@ export default function BillingPage({
       setOverview(billingOverview);
     }
   }, [billingOverview]);
+
+  useEffect(() => {
+    if (!showFeeForm && gymCurrency) {
+      setFeeForm((prev) =>
+        prev.planId || prev.currency === gymCurrency ? prev : { ...prev, currency: gymCurrency }
+      );
+    }
+  }, [gymCurrency, showFeeForm]);
 
   async function refreshOverview() {
     if (!gymId) return null;
@@ -491,27 +499,15 @@ export default function BillingPage({
         </div>
       )}
 
-      {overview?.gatewayConfigured && overview?.gatewayMode === 'TEST' && (
-        <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 px-4 py-3 text-xs text-sky-200">
-          <strong>Razorpay Test Mode active:</strong> Sandbox test keys are connected for testing checkout flows. No real money is charged.
-        </div>
-      )}
-
       {/* Plans Showcase & Checkout */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-white">Deadlift Platform Plans</h2>
-            <p className="text-xs text-zinc-400">
-              {basicPriceInr != null
-                ? `Start on Basic at ${formatInr(basicPriceInr)}/${basicCatalogPlan?.intervalLabel || 'month'}.`
-                : 'Live subscription catalog from Deadlift billing service.'}
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-300">
-            <ShieldIcon className="h-3.5 w-3.5 text-[#FF8A4C]" />
-            Razorpay Secured Payments{overview?.gatewayMode === 'TEST' ? ' (Test Mode)' : ''}
-          </span>
+        <div>
+          <h2 className="text-base font-semibold text-white">Deadlift Platform Plans</h2>
+          <p className="text-xs text-zinc-400">
+            {basicPriceInr != null
+              ? `Start on Basic at ${formatInr(basicPriceInr)}/${basicCatalogPlan?.intervalLabel || 'month'}.`
+              : 'Live subscription catalog from Deadlift billing service.'}
+          </p>
         </div>
 
         <SubscriptionPlansGrid

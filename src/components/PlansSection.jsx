@@ -11,21 +11,24 @@ import {
   StatusBadge,
 } from './ui.jsx';
 
-const EMPTY_PLAN_FORM = {
-  name: '',
-  durationDays: '30',
-  price: '',
-  currency: 'USD',
-  description: '',
-  features: '',
-  status: 'ACTIVE',
-};
+function makeEmptyPlanForm(currency = 'INR') {
+  return {
+    name: '',
+    durationDays: '30',
+    price: '',
+    currency: currency || 'INR',
+    description: '',
+    features: '',
+    status: 'ACTIVE',
+  };
+}
 
-export function formatMoney(amount, currency = 'USD') {
+export function formatMoney(amount, currency = 'INR') {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return '—';
-  const code = currency || 'USD';
+  const code = currency || 'INR';
+  const locale = code === 'INR' ? 'en-IN' : undefined;
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(
+    return new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(
       Number(amount)
     );
   } catch {
@@ -36,6 +39,7 @@ export function formatMoney(amount, currency = 'USD') {
 export default function PlansSection({
   idToken,
   gymId,
+  gymCurrency = 'INR',
   canManagePlans,
   sampleMode = false,
   onPlansChanged,
@@ -45,7 +49,7 @@ export default function PlansSection({
   const [includeInactive, setIncludeInactive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState(null);
-  const [form, setForm] = useState(EMPTY_PLAN_FORM);
+  const [form, setForm] = useState(() => makeEmptyPlanForm(gymCurrency));
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState('');
   const [busyPlanId, setBusyPlanId] = useState('');
@@ -88,7 +92,7 @@ export default function PlansSection({
     setError('');
     setNotice('');
     setConfirmDeactivateId('');
-    setForm(EMPTY_PLAN_FORM);
+    setForm(makeEmptyPlanForm(gymCurrency));
     setPanel({ type: 'create' });
   }
 
@@ -100,7 +104,7 @@ export default function PlansSection({
       name: plan.name || '',
       durationDays: String(plan.durationDays ?? ''),
       price: String(plan.price ?? ''),
-      currency: plan.currency || 'USD',
+      currency: plan.currency || gymCurrency || 'INR',
       description: plan.description || '',
       features: Array.isArray(plan.features) ? plan.features.join('\n') : '',
       status: plan.status || 'ACTIVE',
@@ -257,7 +261,7 @@ export default function PlansSection({
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="text-xs text-zinc-400 hover:text-white"
+              className={secondaryBtnClass}
             >
               Cancel
             </button>
@@ -315,7 +319,7 @@ export default function PlansSection({
                 maxLength={3}
                 value={form.currency}
                 onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value.toUpperCase() }))}
-                placeholder="USD"
+                placeholder={gymCurrency || 'INR'}
                 className={inputClass}
               />
             </Field>
@@ -390,7 +394,7 @@ export default function PlansSection({
                   <div className="min-w-0">
                     <h3 className="text-base font-semibold text-white break-words">{plan.name}</h3>
                     <p className="text-sm font-medium text-[#FFB380]">
-                      {formatMoney(plan.price, plan.currency)} · {plan.durationDays} days
+                      {formatMoney(plan.price, plan.currency || gymCurrency)} · {plan.durationDays} days
                     </p>
                   </div>
                   <StatusBadge value={plan.status} />
@@ -431,7 +435,7 @@ export default function PlansSection({
                         <button
                           type="button"
                           onClick={() => setConfirmDeactivateId('')}
-                          className="text-xs text-zinc-400 hover:text-white"
+                          className={secondaryBtnClass}
                         >
                           Cancel
                         </button>

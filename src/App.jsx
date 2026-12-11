@@ -9,6 +9,7 @@ import {
   saveStoredActivePage,
   saveStoredSession,
 } from './api/auth.js';
+import { getGym, loadStoredGymCurrency, saveStoredGymCurrency } from './api/gym.js';
 import {
   BILLING_CACHE_TTL_MS,
   getBillingOverview,
@@ -163,6 +164,10 @@ export default function App() {
   });
   const [billingRefreshTick, setBillingRefreshTick] = useState(0);
   const forceBillingRefreshRef = useRef(false);
+  const [gymCurrencyState, setGymCurrencyState] = useState(() => ({
+    gymId: activeGymIdForBilling,
+    currency: !isCallbackRoute ? loadStoredGymCurrency(activeGymIdForBilling) : null,
+  }));
 
   function requestBillingRefresh() {
     forceBillingRefreshRef.current = true;
@@ -173,12 +178,41 @@ export default function App() {
     saveStoredSession(null);
     saveStoredActivePage(null);
     saveStoredBillingStatus(null, null);
+    saveStoredGymCurrency(null, null);
     setSessionState(null);
+    setGymCurrencyState({ gymId: null, currency: null });
     setActivePageState('dashboard');
     setAuthNotice('');
     setAuthError('Your session expired. Please sign in again.');
     setAuthView('login');
   }
+
+  useEffect(() => {
+    if (!sessionToken || !activeGymIdForBilling) {
+      setGymCurrencyState({ gymId: null, currency: null });
+      return undefined;
+    }
+    const cachedCurrency = loadStoredGymCurrency(activeGymIdForBilling);
+    setGymCurrencyState({ gymId: activeGymIdForBilling, currency: cachedCurrency });
+
+    let cancelled = false;
+    getGym(sessionToken, activeGymIdForBilling)
+      .then((data) => {
+        if (cancelled) return;
+        const nextCurrency = data?.settings?.currency || null;
+        if (nextCurrency) {
+          saveStoredGymCurrency(activeGymIdForBilling, nextCurrency);
+          setGymCurrencyState({ gymId: activeGymIdForBilling, currency: nextCurrency });
+        }
+      })
+      .catch(() => {
+        // Ignore transient failure; AccountPage or retry updates settings currency when fetched.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken, activeGymIdForBilling]);
 
   useEffect(() => {
     if (!sessionToken || !activeGymIdForBilling) {
@@ -383,6 +417,8 @@ export default function App() {
     updateSession(null);
     saveStoredActivePage(null);
     saveStoredBillingStatus(null, null);
+    saveStoredGymCurrency(null, null);
+    setGymCurrencyState({ gymId: null, currency: null });
     setActivePageState('dashboard');
     setAuthNotice('');
     setAuthError('');
@@ -426,7 +462,14 @@ export default function App() {
         <Suspense fallback={<RouteFallback />}>
           <OnboardingPage
             session={session}
-            onCompleted={(me) => updateSession((prev) => (prev ? { ...prev, me } : prev))}
+            onCompleted={(me, onboardingCurrency) => {
+              const newGymId = me?.user?.defaultGymId || me?.gyms?.[0]?.gymId;
+              if (newGymId && onboardingCurrency) {
+                saveStoredGymCurrency(newGymId, onboardingCurrency);
+                setGymCurrencyState({ gymId: newGymId, currency: onboardingCurrency });
+              }
+              updateSession((prev) => (prev ? { ...prev, me } : prev));
+            }}
             onSessionExpired={handleSessionExpired}
             onSignOut={handleSignOut}
           />
@@ -459,6 +502,11 @@ export default function App() {
     const canManageBilling =
       billingState.data?.canManageBilling ??
       (activeGym?.role === 'OWNER' || activeGym?.role === 'ADMIN');
+    const resolvedGymCurrency =
+      (gymCurrencyState.gymId === activeGym?.gymId ? gymCurrencyState.currency : null) ||
+      loadStoredGymCurrency(activeGym?.gymId) ||
+      activeGym?.currency ||
+      'INR';
 
     return (
       <AppShell
@@ -503,6 +551,7 @@ export default function App() {
                       key={gymKey}
                       idToken={session.tokens.idToken}
                       activeGym={activeGym}
+                      gymCurrency={resolvedGymCurrency}
                       onSessionExpired={handleSessionExpired}
                     />
                   </div>
@@ -513,6 +562,7 @@ export default function App() {
                       key={gymKey}
                       idToken={session.tokens.idToken}
                       activeGym={activeGym}
+                      gymCurrency={resolvedGymCurrency}
                       onSessionExpired={handleSessionExpired}
                     />
                   </div>
@@ -535,7 +585,7 @@ export default function App() {
                       idToken={session.tokens.idToken}
                       activeGym={activeGym}
                       currentUserId={user?.userId}
-                      gymCurrency={activeGym?.currency || 'USD'}
+                      gymCurrency={resolvedGymCurrency}
                       onSessionExpired={handleSessionExpired}
                     />
                   </div>
@@ -546,6 +596,7 @@ export default function App() {
                       key={`billing-${gymKey}`}
                       idToken={session.tokens.idToken}
                       activeGym={activeGym}
+                      gymCurrency={resolvedGymCurrency}
                       billingOverview={billingReadyForActiveGym ? billingState.data : null}
                       onBillingUpdated={(data) => {
                         const targetGymId = activeGym?.gymId || null;
@@ -563,6 +614,14 @@ export default function App() {
                       session={session}
                       billingOverview={billingReadyForActiveGym ? billingState.data : null}
                       onOpenBilling={() => selectPage('billing')}
+                      onGymSettingsUpdated={(settings) => {
+                        if (settings?.gymId && settings?.currency) {
+                          saveStoredGymCurrency(settings.gymId, settings.currency);
+                          if (settings.gymId === activeGym?.gymId) {
+                            setGymCurrencyState({ gymId: settings.gymId, currency: settings.currency });
+                          }
+                        }
+                      }}
                       onSessionUpdate={updateSession}
                       onSessionExpired={handleSessionExpired}
                     />

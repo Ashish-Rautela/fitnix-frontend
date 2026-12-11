@@ -17,7 +17,13 @@ import {
   updateMember,
 } from '../api/members.js';
 import AttendanceHeatmap from '../components/AttendanceHeatmap.jsx';
-import { LayersIcon, UserCheckIcon, UsersIcon, WalletIcon } from '../components/Icons.jsx';
+import {
+  ChevronLeftIcon,
+  LayersIcon,
+  UserCheckIcon,
+  UsersIcon,
+  WalletIcon,
+} from '../components/Icons.jsx';
 import PlansSection, { formatMoney } from '../components/PlansSection.jsx';
 import SpreadsheetImportPanel from '../components/SpreadsheetImportPanel.jsx';
 import {
@@ -79,8 +85,8 @@ function formatReadableDate(iso) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function formatPlanOption(plan) {
-  return `${plan.name} (${formatMoney(plan.price, plan.currency)} / ${plan.durationDays}d)`;
+function formatPlanOption(plan, fallbackCurrency = 'INR') {
+  return `${plan.name} (${formatMoney(plan.price, plan.currency || fallbackCurrency)} / ${plan.durationDays}d)`;
 }
 
 function computeSampleEndDate(startIso, durationDays) {
@@ -95,6 +101,7 @@ const compactInputClass =
 export default function MembersPage({
   idToken,
   activeGym,
+  gymCurrency = 'INR',
   onSessionExpired,
   initialSampleMode = false,
   initialSection = 'members',
@@ -970,7 +977,7 @@ export default function MembersPage({
               <button
                 type="button"
                 onClick={() => setConfirmArchiveId('')}
-                className="text-xs text-zinc-400 hover:text-white"
+                className={secondaryBtnClass}
               >
                 Cancel
               </button>
@@ -1053,6 +1060,7 @@ export default function MembersPage({
         <PlansSection
           idToken={idToken}
           gymId={gymId}
+          gymCurrency={gymCurrency}
           canManagePlans={canAdmin || sampleMode}
           sampleMode={sampleMode}
           onPlansChanged={loadActivePlans}
@@ -1117,7 +1125,7 @@ export default function MembersPage({
                 <button
                   type="button"
                   onClick={() => setPanel(null)}
-                  className="text-xs text-zinc-400 hover:text-white"
+                  className={secondaryBtnClass}
                 >
                   Close
                 </button>
@@ -1184,27 +1192,15 @@ export default function MembersPage({
 
           {panel?.type === 'view' && panel.member && (
             <section className="rounded-2xl border border-white/12 bg-[#111116] p-4 space-y-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold text-white break-words">
-                      {panel.member.fullName}
-                    </h3>
-                    <StatusBadge value={panel.member.status} />
-                    {panel.member.membershipStatus &&
-                      panel.member.membershipStatus !== panel.member.status && (
-                        <StatusBadge value={panel.member.membershipStatus} />
-                      )}
-                    {panel.member.allowMultipleCheckins && (
-                      <span className="rounded-full border border-[#F25E18]/35 bg-[#F25E18]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#FFB380]">
-                        Multi check-in
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    {panel.loadingDetail ? 'Refreshing details...' : panel.member.phone || 'Member profile'}
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3.5">
+                <button
+                  type="button"
+                  onClick={() => setPanel(null)}
+                  className={`${secondaryBtnClass} gap-1.5`}
+                >
+                  <ChevronLeftIcon className="h-3.5 w-3.5" />
+                  Back
+                </button>
 
                 <div className="flex flex-wrap items-center gap-2">
                   {(canWrite || sampleMode) && panel.member.status !== 'ARCHIVED' && (
@@ -1249,14 +1245,28 @@ export default function MembersPage({
                       </button>
                     </>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setPanel(null)}
-                    className="text-xs text-zinc-400 hover:text-white"
-                  >
-                    Close
-                  </button>
                 </div>
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-semibold text-white break-words">
+                    {panel.member.fullName}
+                  </h3>
+                  <StatusBadge value={panel.member.status} />
+                  {panel.member.membershipStatus &&
+                    panel.member.membershipStatus !== panel.member.status && (
+                      <StatusBadge value={panel.member.membershipStatus} />
+                    )}
+                  {panel.member.allowMultipleCheckins && (
+                    <span className="rounded-full border border-[#F25E18]/35 bg-[#F25E18]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#FFB380]">
+                      Multi check-in
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-zinc-400">
+                  {panel.loadingDetail ? 'Refreshing details...' : panel.member.phone || 'Member profile'}
+                </p>
               </div>
 
               {confirmResetId === panel.member.memberId && (
@@ -1321,7 +1331,7 @@ export default function MembersPage({
                   <p className="text-zinc-200">
                     <span className="text-zinc-400">Price:</span>{' '}
                     {panel.member.planPrice !== null && panel.member.planPrice !== undefined
-                      ? formatMoney(panel.member.planPrice, panel.member.currency)
+                      ? formatMoney(panel.member.planPrice, panel.member.currency || gymCurrency)
                       : '—'}
                   </p>
                   <p className="text-zinc-200">
@@ -1381,7 +1391,7 @@ export default function MembersPage({
                 <button
                   type="button"
                   onClick={() => setPanel(null)}
-                  className="text-xs text-zinc-400 hover:text-white"
+                  className={secondaryBtnClass}
                 >
                   Cancel
                 </button>
@@ -1439,7 +1449,7 @@ export default function MembersPage({
                           <option value="">No plan</option>
                           {activePlans.map((plan) => (
                             <option key={plan.planId} value={plan.planId}>
-                              {formatPlanOption(plan)}
+                              {formatPlanOption(plan, gymCurrency)}
                             </option>
                           ))}
                         </select>
@@ -1511,7 +1521,7 @@ export default function MembersPage({
                 <button
                   type="button"
                   onClick={() => setPanel(null)}
-                  className="text-xs text-zinc-400 hover:text-white"
+                  className={secondaryBtnClass}
                 >
                   Cancel
                 </button>
@@ -1669,7 +1679,7 @@ export default function MembersPage({
                       <option value="">No plan yet</option>
                       {activePlans.map((plan) => (
                         <option key={plan.planId} value={plan.planId}>
-                          {formatPlanOption(plan)}
+                          {formatPlanOption(plan, gymCurrency)}
                         </option>
                       ))}
                     </select>
@@ -1726,7 +1736,7 @@ export default function MembersPage({
                 <button
                   type="button"
                   onClick={() => setPanel(null)}
-                  className="text-xs text-zinc-400 hover:text-white"
+                  className={secondaryBtnClass}
                 >
                   Cancel
                 </button>
@@ -1752,7 +1762,7 @@ export default function MembersPage({
                         <option value="">Select a plan</option>
                         {activePlans.map((plan) => (
                           <option key={plan.planId} value={plan.planId}>
-                            {formatPlanOption(plan)}
+                            {formatPlanOption(plan, gymCurrency)}
                           </option>
                         ))}
                       </select>

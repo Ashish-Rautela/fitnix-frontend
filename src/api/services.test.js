@@ -32,7 +32,14 @@ import {
   verifySaasPayment,
   voidMemberPayment,
 } from './payments.js';
-import { createGym, getGym, updateGym, updateGymSettings } from './gym.js';
+import {
+  createGym,
+  getGym,
+  loadStoredGymCurrency,
+  saveStoredGymCurrency,
+  updateGym,
+  updateGymSettings,
+} from './gym.js';
 import {
   changeMemberPassword,
   getMemberSelf,
@@ -512,4 +519,24 @@ test('importStaffMembers validates batch rows and calls POST /gyms/{gymId}/staff
     ],
     skipDuplicates: true,
   });
+});
+
+test('gym currency storage persists valid ISO currency codes per gym and clears on sign-out', () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  saveStoredGymCurrency('g-1', 'inr', storage);
+  assert.equal(loadStoredGymCurrency('g-1', storage), 'INR');
+  assert.equal(loadStoredGymCurrency('g-2', storage), null);
+
+  saveStoredGymCurrency('g-1', 'INVALID', storage);
+  assert.equal(loadStoredGymCurrency('g-1', storage), null);
+
+  saveStoredGymCurrency('g-1', 'INR', storage);
+  saveStoredGymCurrency(null, null, storage);
+  assert.equal(loadStoredGymCurrency('g-1', storage), null);
 });
